@@ -3465,6 +3465,9 @@ def update_einspielen():
         shutil.rmtree(arbeit, ignore_errors=True)
         flash(tr("Update nicht eingespielt: {e}", e=e))
         return redirect(url_for("import_seite"))
+    # Die Seite vor dem Austausch erzeugen: Läuft die App aus UPDATE_DIR, lägen danach schon die neuen Templates dort,
+    # die der noch laufende alte Code nicht darstellen kann (Fehler 500, obwohl das Update klappt)
+    seite = render_template("neustart.html", aktiv="import", alt=VERSION, neu=neu)
     alt = UPDATE_DIR + ".alt"
     shutil.rmtree(alt, ignore_errors=True)
     if os.path.exists(UPDATE_DIR):
@@ -3476,7 +3479,7 @@ def update_einspielen():
         os.closerange(3, 4096)   # der Server-Socket wird sonst vererbt und blockiert den Port
         os.execv(sys.executable, [sys.executable, os.path.join(UPDATE_DIR, "app.py")])
     threading.Thread(target=neustart, daemon=True).start()
-    return render_template("neustart.html", aktiv="import", alt=VERSION, neu=neu)
+    return seite
 
 
 def _abc_key(x):

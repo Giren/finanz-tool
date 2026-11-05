@@ -241,3 +241,6 @@ NEU IN VERSION 1.7.0
 
 NEU IN VERSION 1.7.1
 - Fix: "Datenbank herunterladen" funktioniert jetzt auch mit Python älter als 3.11 (vorher Serverfehler).
+
+NEU IN VERSION 1.7.2
+- Fix: Das Update per ZIP zeigt keinen "Internal Server Error" mehr, wenn die App bereits aus einem früheren Update läuft. Das Update selbst hat auch vorher funktioniert.

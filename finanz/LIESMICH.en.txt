@@ -248,3 +248,6 @@ NEW IN VERSION 1.7.0
 
 NEW IN VERSION 1.7.1
 - Fix: "Datenbank herunterladen" (download database) now also works with Python older than 3.11 (previously a server error).
+
+NEW IN VERSION 1.7.2
+- Fix: Updating by ZIP no longer shows an "Internal Server Error" when the app is already running from an earlier update. The update itself also worked before.
