@@ -121,7 +121,17 @@ def _tr_js(text, **werte):
     return escape(json.dumps(tr(text, **werte), ensure_ascii=False))
 
 
+def konto_name(name):
+    """Vorangelegte Konten übersetzt anzeigen; eigene Kontonamen bleiben unverändert."""
+    if name in ("Girokonto", "Tagesgeld", "Depot", "Bargeld"):
+        return tr(name)
+    if name and name.startswith("Bargeld "):        # Bargeld-Konto einer Person, z. B. „Bargeld Alex“
+        return f"{tr('Bargeld')} {name[8:]}"
+    return name
+
+
 app.jinja_env.globals.update(_=_tr_html, _js=_tr_js, tr=tr)
+app.jinja_env.filters["konto"] = konto_name
 app.jinja_env.filters["kat"] = lambda x: tr(x) if x else x
 app.jinja_env.filters["kat_paare"] = lambda liste: [[k, tr(k)] for k in liste]
 
@@ -276,6 +286,7 @@ CREATE TABLE IF NOT EXISTS importe (
 CREATE TABLE IF NOT EXISTS einstellungen (schluessel TEXT PRIMARY KEY, wert TEXT);
 CREATE TABLE IF NOT EXISTS fix_ausblenden (schluessel TEXT PRIMARY KEY, name TEXT);
 CREATE TABLE IF NOT EXISTS luecken_ok (schluessel TEXT PRIMARY KEY, konto TEXT, text TEXT);
+CREATE TABLE IF NOT EXISTS bankprofile (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL COLLATE NOCASE, daten TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS kategorien_eigen (name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS sonder_nein (schluessel TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS ausgleiche (
@@ -810,6 +821,12 @@ def parse_volksbank(zeilen):
         # Baukonto) – der ist kein Kontostand dieses Kontos und wird nicht als Saldo verwendet
         if sal is not None and not text.strip().lower().startswith("abschluss"):
             tage.append((datum, betrag, sal))
+    saldo, saldo_datum = saldo_aus_buchungen(tage)
+    return {"rows": rows, "saldo": saldo, "saldo_datum": saldo_datum, "iban": fiban, "format": "Volksbank"}
+
+
+def saldo_aus_buchungen(tage):
+    """Letzter Kontostand aus Zeilen mit „Saldo nach Buchung“: tage = [(datum, betrag, saldo), …]."""
     saldo = saldo_datum = None
     if tage:
         saldo_datum = max(t[0] for t in tage)
@@ -820,7 +837,247 @@ def parse_volksbank(zeilen):
             saldo = tag[0][1] if len(tag) == 1 else enden[0]
         else:   # Reihenfolge nicht ableitbar: neueste Zeile zuerst (üblich) bzw. zuletzt
             saldo = tag[0][1] if tage[0][0] >= tage[-1][0] else tag[-1][1]
-    return {"rows": rows, "saldo": saldo, "saldo_datum": saldo_datum, "iban": fiban, "format": "Volksbank"}
+    return saldo, saldo_datum
+
+
+# Bankprofile: weitere Banken ohne Änderung am Code --------------------------------------
+# Ein Profil enthält nur Spaltennamen und Formate, nie Umsätze, und lässt sich deshalb als JSON teilen.
+TRENNZEICHEN = {";": "Semikolon ( ; )", ",": "Komma ( , )", "\t": "Tabulator", "|": "Senkrechter Strich ( | )"}
+DATUMSFORMATE = {"TT.MM.JJJJ": ("%d.%m.%Y", "%d.%m.%y"), "JJJJ-MM-TT": ("%Y-%m-%d",), "TT/MM/JJJJ": ("%d/%m/%Y", "%d/%m/%y"),
+                 "MM/TT/JJJJ": ("%m/%d/%Y", "%m/%d/%y"), "TT-MM-JJJJ": ("%d-%m-%Y", "%d-%m-%y")}
+ZAHLENFORMATE = {"de": "1.234,56", "en": "1,234.56"}
+# (Schlüssel, Beschriftung, typische Spaltennamen zum Vorbelegen); die Reihenfolge ist auch die der Vorbelegung
+PROFIL_FELDER = [
+    ("konto_iban", "IBAN des eigenen Kontos", ("auftragskonto", "iban auftragskonto", "account iban", "kontonummer")),
+    ("datum", "Buchungsdatum", ("buchungstag", "buchungsdatum", "buchung", "datum", "booking date", "date")),
+    ("betrag", "Betrag", ("betrag", "umsatz", "amount", "betrag (eur)", "betrag (€)", "umsatz in eur")),
+    ("soll", "Ausgang / Soll (wenn getrennte Spalten)", ("soll", "belastung", "ausgang", "debit")),
+    ("haben", "Eingang / Haben (wenn getrennte Spalten)", ("haben", "gutschrift", "eingang", "credit")),
+    ("vorzeichen", "Soll/Haben-Kennzeichen (S/H)", ("s/h", "soll/haben", "soll-haben", "kennzeichen")),
+    ("saldo", "Kontostand nach Buchung", ("saldo", "kontostand", "saldo nach buchung", "balance")),
+    ("iban", "IBAN der Gegenseite", ("iban", "gegenkonto", "iban zahlungsbeteiligter", "counterparty iban")),
+    ("gegenpartei", "Gegenpartei", ("empfänger", "auftraggeber/empfänger", "zahlungsempfänger", "zahlungsempfänger*in", "name", "payee",
+                                    "counterparty", "begünstigter", "beguenstigter/zahlungspflichtiger", "name zahlungsbeteiligter")),
+    ("gegenpartei_eingang", "Gegenpartei bei Eingängen (wenn eigene Spalte)", ("zahlungspflichtiger", "zahlungspflichtige*r", "auftraggeber", "payer")),
+    ("zweck", "Verwendungszweck", ("verwendungszweck", "zweck", "beschreibung", "description", "reference", "memo", "text")),
+    ("referenz", "Referenz", ("kundenreferenz", "referenz", "mandatsreferenz", "end-to-end-referenz")),
+    ("buchungstext", "Buchungstext (Ersatz für leere Felder)", ("buchungstext", "umsatzart", "vorgang", "type", "transaction type")),
+    ("vorgemerkt", "Spalte für vorgemerkte Umsätze", ("status", "info")),
+]
+PROFIL_SPALTEN = tuple(f[0] for f in PROFIL_FELDER)
+
+
+def csv_zeilen(inhalt, trenner=";"):
+    try:
+        return list(csv.reader(io.StringIO(inhalt.lstrip("\ufeff")), delimiter=trenner))
+    except csv.Error as e:
+        raise ValueError(tr("Die CSV-Datei konnte nicht gelesen werden: {e}", e=e))
+
+
+def profil_pruefen(d):
+    """Prüft ein Profil (Formular oder fremde JSON-Datei) und gibt nur bekannte, gültige Felder zurück."""
+    if not isinstance(d, dict):
+        raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+    name = d.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 40:
+        raise ValueError(tr("Bitte einen Namen mit höchstens 40 Zeichen angeben."))
+    if d.get("trennzeichen") not in TRENNZEICHEN or d.get("datumsformat") not in DATUMSFORMATE or d.get("zahlenformat") not in ZAHLENFORMATE:
+        raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+    roh = d.get("spalten")
+    if not isinstance(roh, dict):
+        raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+    spalten = {}
+    for k in PROFIL_SPALTEN:
+        v = roh.get(k)
+        if v in (None, ""):
+            continue
+        if not isinstance(v, str) or len(v) > 120:
+            raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+        if v.strip():
+            spalten[k] = v.strip()
+    if "datum" not in spalten:
+        raise ValueError(tr("Bitte die Spalte für das Buchungsdatum wählen."))
+    if not ("betrag" in spalten or "soll" in spalten or "haben" in spalten):
+        raise ValueError(tr("Bitte die Spalte für den Betrag wählen (oder getrennte Spalten für Ausgang und Eingang)."))
+    if not ("gegenpartei" in spalten or "zweck" in spalten):
+        raise ValueError(tr("Bitte mindestens eine Spalte für Gegenpartei oder Verwendungszweck wählen."))
+    text = d.get("vorgemerkt_text") or ""
+    if not isinstance(text, str) or len(text) > 40:
+        raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+    out = {"name": name.strip(), "trennzeichen": d["trennzeichen"], "datumsformat": d["datumsformat"],
+           "zahlenformat": d["zahlenformat"], "spalten": spalten}
+    if text.strip() and "vorgemerkt" in spalten:
+        out["vorgemerkt_text"] = text.strip()
+    return out
+
+
+def betrag_lesen(text, zahlenformat="de"):
+    """Liest '1.234,56', '1,234.56', '-12,30', '12,30-', '12,30 S', '(12,30)' oder '12,30 EUR'."""
+    t = re.sub(r"(?i)\b(eur|usd|chf|gbp)\b|[€$£\s\xa0']", "", text or "").replace("−", "-")
+    if not t:
+        return None
+    negativ = False
+    if t.startswith("(") and t.endswith(")"):
+        negativ, t = True, t[1:-1]
+    m = re.fullmatch(r"(.*\d)([SsDdHhCc+-])", t)
+    if m:
+        t = m.group(1)
+        negativ = m.group(2).upper() in ("S", "D", "-")
+    if t[:1] in "+-":
+        negativ = negativ or t[0] == "-"
+        t = t[1:]
+    # Streng prüfen: Mit falschem Zahlenformat würde aus 20,50 sonst still 2.050,00
+    tausender, komma = (".", ",") if zahlenformat == "de" else (",", ".")
+    muster = rf"(\d+|\d{{1,3}}(?:{re.escape(tausender)}\d{{3}})+)(?:{re.escape(komma)}\d{{1,4}})?"
+    if not re.fullmatch(muster, t):
+        return None
+    wert = round(float(t.replace(tausender, "").replace(komma, ".")), 2)
+    return -wert if negativ else wert
+
+
+def datum_lesen(text, datumsformat):
+    teil = re.split(r"[\sT]", (text or "").strip(), maxsplit=1)[0]
+    for fmt in DATUMSFORMATE[datumsformat]:
+        try:
+            return datetime.strptime(teil, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def _kopf_finden(zeilen, noetig):
+    for i, z in enumerate(zeilen):
+        vorhanden = {c.strip() for c in z}
+        if noetig <= vorhanden:
+            return i
+    return None
+
+
+def parse_bankprofil(inhalt, profil):
+    zeilen = csv_zeilen(inhalt, profil["trennzeichen"])
+    sp = profil["spalten"]
+    noetig = set(sp.values())
+    kopf = _kopf_finden(zeilen, noetig)
+    if kopf is None:
+        raise ValueError(tr("Im Profil „{n}“ genannte Spalten fehlen in der Datei.", n=profil["name"]))
+    idx = {}
+    for j, name in enumerate(zeilen[kopf]):
+        idx.setdefault(name.strip(), j)
+
+    def feld(z, schluessel):
+        j = idx.get(sp.get(schluessel))
+        return z[j].strip() if j is not None and j < len(z) else ""
+
+    zf, df = profil["zahlenformat"], profil["datumsformat"]
+    vorgemerkt = (profil.get("vorgemerkt_text") or "").lower()
+    rows, tage, fiban, uebersprungen = [], [], None, 0
+    gueltig = r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}"
+    for nr, z in enumerate(zeilen[kopf + 1:], kopf + 2):
+        if not any(c.strip() for c in z):
+            continue
+        if vorgemerkt and vorgemerkt in feld(z, "vorgemerkt").lower():
+            continue
+        betrag = betrag_lesen(feld(z, "betrag"), zf)
+        if betrag is None:
+            soll, haben = betrag_lesen(feld(z, "soll"), zf), betrag_lesen(feld(z, "haben"), zf)
+            if soll:
+                betrag = -abs(soll)
+            elif haben:
+                betrag = abs(haben)
+            elif soll is not None or haben is not None:
+                betrag = 0.0
+        tag_text = feld(z, "datum")
+        if betrag is None or not tag_text:      # z. B. Summenzeilen am Dateiende
+            uebersprungen += 1
+            continue
+        kenn = feld(z, "vorzeichen").upper()
+        if kenn:
+            betrag = -abs(betrag) if kenn in ("S", "SOLL", "D", "DEBIT", "DEBET", "-", "BELASTUNG") else abs(betrag)
+        datum = datum_lesen(tag_text, df)
+        if not datum:
+            raise ValueError(tr("Zeile {n}: Das Datum „{d}“ passt nicht zum Format {f}.", n=nr, d=tag_text, f=df))
+        ki = iban_norm(feld(z, "konto_iban"))
+        if not fiban and re.fullmatch(gueltig, ki):
+            fiban = ki
+        text = feld(z, "buchungstext")
+        gp = (feld(z, "gegenpartei_eingang") if betrag > 0 else "") or feld(z, "gegenpartei") or text
+        gegen = iban_norm(feld(z, "iban"))
+        rows.append({"datum": datum, "betrag": betrag, "gp": gp, "zweck": feld(z, "zweck") or text, "ref": feld(z, "referenz"),
+                     "iban": gegen if re.fullmatch(gueltig, gegen) else ""})
+        sal = betrag_lesen(feld(z, "saldo"), zf)
+        if sal is not None:
+            tage.append((datum, betrag, sal))
+    saldo, saldo_datum = saldo_aus_buchungen(tage)
+    return {"rows": rows, "saldo": saldo, "saldo_datum": saldo_datum, "iban": fiban, "format": profil["name"], "uebersprungen": uebersprungen}
+
+
+def bankprofile_laden():
+    out = []
+    for r in db().execute("SELECT id, daten FROM bankprofile ORDER BY name"):
+        try:
+            out.append(dict(profil_pruefen(json.loads(r["daten"])), id=r["id"]))
+        except ValueError:
+            pass
+    return out
+
+
+def bankprofil_finden(inhalt):
+    """Das passende Profil: alle genannten Spalten kommen vor; bei mehreren gewinnt das genaueste."""
+    beste = None
+    for p in bankprofile_laden():
+        if _kopf_finden(csv_zeilen(inhalt, p["trennzeichen"]), set(p["spalten"].values())) is not None:
+            if beste is None or len(p["spalten"]) > len(beste["spalten"]):
+                beste = p
+    return beste
+
+
+def fest_eingebautes_format(inhalt):
+    if ist_volksbank_export(inhalt):
+        return "Volksbank"
+    if ist_sparkasse_export(inhalt):
+        return "Sparkasse"
+    if any(z and z[0] == "Buchungsdatum" and "Betrag (€)" in z for z in csv_zeilen(inhalt)):
+        return "DKB"
+    return None
+
+
+def csv_analyse(inhalt):
+    """Schätzt Trennzeichen, Kopfzeile und Formate einer unbekannten Datei und belegt die Spalten vor."""
+    beste = None
+    for t in TRENNZEICHEN:
+        zeilen = csv_zeilen(inhalt, t)
+        haeufig = Counter(len(z) for z in zeilen if len(z) >= 3).most_common(1)
+        if haeufig and (beste is None or haeufig[0][::-1] > beste[0]):
+            beste = (haeufig[0][::-1], t, zeilen, haeufig[0][0])
+    if beste is None:
+        raise ValueError(tr("In der Datei wurden keine Spalten erkannt."))
+    _, trenner, zeilen, breite = beste
+    sieht_nach_wert_aus = re.compile(r"^\s*[-+]?[\d.,/ -]*\d[\d.,/ -]*(€|EUR)?\s*$")
+    kandidaten = [i for i, z in enumerate(zeilen) if len(z) == breite]
+    kopf = next((i for i in kandidaten if not any(sieht_nach_wert_aus.match(c) for c in zeilen[i]) and sum(bool(c.strip()) for c in zeilen[i]) >= 3), kandidaten[0])
+    spalten = []
+    for c in zeilen[kopf]:
+        c = c.strip()
+        if c and c not in spalten:
+            spalten.append(c)
+    frei, belegt = list(spalten), {}
+    for schluessel, _, namen in PROFIL_FELDER:
+        if schluessel in ("soll", "haben") and "betrag" in belegt:
+            continue
+        treffer = next((c for n in namen for c in frei if c.lower() == n), None) or next((c for n in namen if len(n) > 4 for c in frei if n in c.lower()), None)
+        if treffer:
+            belegt[schluessel] = treffer
+            frei.remove(treffer)
+    daten = [z for z in zeilen[kopf + 1:] if len(z) == breite][:20]
+    idx = {c.strip(): j for j, c in reversed(list(enumerate(zeilen[kopf])))}
+    werte = lambda k: [z[idx[belegt[k]]].strip() for z in daten if k in belegt and z[idx[belegt[k]]].strip()]
+    tage = werte("datum")
+    # Das Format mit den meisten Treffern: Summenzeilen am Dateiende dürfen die Erkennung nicht kippen
+    datumsformat = max(DATUMSFORMATE, key=lambda f: sum(bool(datum_lesen(x, f)) for x in tage))
+    betraege = werte("betrag") + werte("soll") + werte("haben")
+    en = sum(bool(re.search(r"\.\d{1,2}\D*$", b)) for b in betraege)
+    de = sum(bool(re.search(r",\d{1,2}\D*$", b)) for b in betraege)
+    return {"trennzeichen": trenner, "datumsformat": datumsformat, "zahlenformat": "en" if en > de else "de", "spalten": belegt, "alle_spalten": spalten}
 
 
 def darlehen_stand_setzen(konto_id, datum, rest):
@@ -838,9 +1095,15 @@ def darlehen_stand_setzen(konto_id, datum, rest):
 
 def import_csv(inhalt: str, konto_id: int, dateiname: str = ""):
     """Importiert eine Umsatzliste (DKB oder Volksbank, wird erkannt). Liefert ein Dict mit neu, doppelt, saldo, umbuchungen, import_id, von, bis."""
-    zeilen = list(csv.reader(io.StringIO(inhalt.lstrip("﻿")), delimiter=";"))
-    p = (parse_volksbank(zeilen) if ist_volksbank_export(inhalt) else parse_sparkasse(zeilen) if ist_sparkasse_export(inhalt)
-         else parse_dkb(zeilen))
+    zeilen = csv_zeilen(inhalt)
+    fest = fest_eingebautes_format(inhalt)
+    if fest:
+        p = {"Volksbank": parse_volksbank, "Sparkasse": parse_sparkasse, "DKB": parse_dkb}[fest](zeilen)
+    else:
+        profil = bankprofil_finden(inhalt)
+        if not profil:
+            raise ValueError(tr("Das Format dieser Datei ist nicht bekannt. Lege dafür unter Import → Bankprofile ein Profil an."))
+        p = parse_bankprofil(inhalt, profil)
     saldo, saldo_datum = p["saldo"], p["saldo_datum"]
     # Gehört die Datei zum gewählten Konto? (Volksbank-Export enthält die IBAN des Kontos)
     iban_gesetzt = False
@@ -850,9 +1113,9 @@ def import_csv(inhalt: str, konto_id: int, dateiname: str = ""):
                         if iban_norm(x["iban"]) == p["iban"]), None)
         if k["iban"] and iban_norm(k["iban"]) != p["iban"]:
             raise ValueError(tr("Die Datei gehört zur IBAN {i}, das gewählte Konto „{k}“ hat aber {j}. Bitte das richtige Konto wählen (oder die IBAN unter Import > Konten korrigieren).",
-                                i=p["iban"], k=k["name"], j=iban_norm(k["iban"])))
+                                i=p["iban"], k=konto_name(k["name"]), j=iban_norm(k["iban"])))
         if anderes:
-            raise ValueError(tr("Die Datei gehört zum Konto „{k}“ (IBAN {i}) – bitte dieses Konto wählen.", k=anderes["name"], i=p["iban"]))
+            raise ValueError(tr("Die Datei gehört zum Konto „{k}“ (IBAN {i}) – bitte dieses Konto wählen.", k=konto_name(anderes["name"]), i=p["iban"]))
         if not k["iban"]:
             db().execute("UPDATE konten SET iban=? WHERE id=?", (p["iban"], konto_id))
             iban_gesetzt = True
@@ -911,7 +1174,7 @@ def import_csv(inhalt: str, konto_id: int, dateiname: str = ""):
     sonder_sync_alle()
     nachtrag = neu_zuordnen() if ziele else 0   # nachgetragene IBANs können bestehende Buchungen zu Umbuchungen machen
     return {"neu": neu, "doppelt": doppelt, "saldo": saldo is not None, "umbuchungen": umb, "nachtrag": nachtrag,
-            "import_id": imp, "von": von, "bis": bis, "format": p["format"], "iban_gesetzt": iban_gesetzt, "darlehen_neu": angelegt}
+            "import_id": imp, "von": von, "bis": bis, "format": p["format"], "iban_gesetzt": iban_gesetzt, "darlehen_neu": angelegt, "uebersprungen": p.get("uebersprungen", 0)}
 
 
 def datum_flex(text):
@@ -1515,7 +1778,7 @@ def buchungen():
     # Buchungen an ein eigenes Konto: Kategorie kommt aus der Kontoeinstellung (Import → Konten), nicht aus Regeln
     ziele = iban_ziele()
     knamen = {r["id"]: r["name"] for r in db().execute("SELECT id, name FROM konten")}
-    rows = [dict(r, via=(f"{knamen.get(ziele[iban_norm(r['iban'])][0], '?')}: {tr(MODUS_KAT[ziele[iban_norm(r['iban'])][1]])}"
+    rows = [dict(r, via=(f"{konto_name(knamen.get(ziele[iban_norm(r['iban'])][0], '?'))}: {tr(MODUS_KAT[ziele[iban_norm(r['iban'])][1]])}"
                          if not r["manuell"] and r["iban"] and iban_norm(r["iban"]) in ziele and ziele[iban_norm(r["iban"])][0] != r["konto_id"] else None))
             for r in rows]
     alle_monate = [r["m"] for r in db().execute(
@@ -1964,7 +2227,7 @@ def steuer_csv():
     w = csv.writer(buf, delimiter=";")
     w.writerow([tr(x) for x in ("Art", "Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Notiz")])
     for r in steuer_zeilen(jahr):
-        w.writerow([tr(r["steuer"]), r["datum"], r["konto"], r["gegenpartei"], r["zweck"], f"{-r['betrag']:.2f}".replace(".", ","), r["steuer_notiz"] or ""])
+        w.writerow([tr(r["steuer"]), r["datum"], konto_name(r["konto"]), r["gegenpartei"], r["zweck"], f"{-r['betrag']:.2f}".replace(".", ","), r["steuer_notiz"] or ""])
     return Response("\ufeff" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=steuer_{jahr}.csv"})
 
@@ -2704,7 +2967,7 @@ def vermoegen():
     positionen = db().execute(f"SELECT * FROM depot_positionen WHERE datum=? AND {kein('konto_id')} ORDER BY wert DESC", (letzter,)).fetchall() if letzter else []
     assets = [{"label": r["a"], "wert": round(r["w"], 2)} for r in db().execute(
         f"SELECT assetklasse a, SUM(wert) w FROM depot_positionen WHERE datum=? AND {kein('konto_id')} GROUP BY a ORDER BY w DESC", (letzter,))] if letzter else []
-    verteilung = [{"label": a["name"], "wert": round(a["saldo"], 2)} for a in aktuell if a["saldo"] and a["saldo"] > 0]
+    verteilung = [{"label": konto_name(a["name"]), "wert": round(a["saldo"], 2)} for a in aktuell if a["saldo"] and a["saldo"] > 0]
     depot_einstand = sum(p["einstand"] for p in positionen) if positionen and all(p["einstand"] is not None for p in positionen) else None
     depot_wert = sum(p["wert"] for p in positionen)
     rows = giro_buchungen()
@@ -3391,10 +3654,7 @@ def import_seite():
                 except Exception as e:  # noqa
                     flash(f"{f.filename}: {tr('Fehler')} – {e}")
                 continue
-            try:
-                text = roh.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                text = roh.decode("latin-1")
+            text = csv_text(roh)
             try:
                 if ist_depot_export(text):
                     flash(f"{f.filename}: {import_depot(text, f.filename)}")
@@ -3406,6 +3666,8 @@ def import_seite():
                     msg += " · " + tr("Darlehen „{n}“ im Reiter Haus angelegt – bitte dort Sollzins und Zinsbindung eintragen und die automatisch erkannten Werte prüfen", n=res["darlehen_neu"])
                 if res["iban_gesetzt"]:
                     msg += " · " + tr("IBAN des Kontos aus der Datei übernommen")
+                if res["uebersprungen"]:
+                    msg += " · " + tr("{n} Zeile(n) ohne Datum oder Betrag übersprungen", n=res["uebersprungen"])
                 if not res["saldo"] and not db().execute("SELECT 1 FROM salden WHERE konto_id=?", (konto_id,)).fetchone():
                     msg += " · ⚠ " + tr("Diese Datei enthält keinen Kontostand – bitte unter Vermögen den aktuellen Stand des Kontos eintragen, sonst fehlt es dort.")
                 if res["umbuchungen"]:
@@ -3427,6 +3689,143 @@ def import_seite():
                            bestaetigt=db().execute("SELECT * FROM luecken_ok ORDER BY konto, schluessel").fetchall())
 
 
+def csv_text(roh):
+    try:
+        return roh.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return roh.decode("latin-1")
+
+
+def _bankprofile_seite(entwurf=None):
+    return render_template("bankprofile.html", aktiv="import", profile=bankprofile_laden(), entwurf=entwurf, felder=PROFIL_FELDER,
+                           trennzeichen=TRENNZEICHEN, datumsformate=DATUMSFORMATE, zahlenformate=ZAHLENFORMATE, lang_datum=lang_datum)
+
+
+def _entwurf(profil, probe, alle_spalten=None):
+    """Formular mit Vorschau; die Probezeilen bleiben nur im Formular und werden nie gespeichert."""
+    e = dict(profil, probe=probe, fehler="", vorschau=[], uebersprungen=0, saldo=None)
+    e["alle_spalten"] = alle_spalten if alle_spalten is not None else csv_analyse(probe)["alle_spalten"]
+    try:
+        p = parse_bankprofil(probe, profil_pruefen(dict(profil, name=profil.get("name") or "?")))
+        e.update(vorschau=p["rows"][:5], uebersprungen=p["uebersprungen"], saldo=p["saldo"])
+    except ValueError as x:
+        e["fehler"] = str(x)
+    return e
+
+
+def _profil_speichern(profil):
+    vorhanden = db().execute("SELECT id FROM bankprofile WHERE name=?", (profil["name"],)).fetchone()
+    daten = json.dumps(profil, ensure_ascii=False)
+    if vorhanden:
+        db().execute("UPDATE bankprofile SET name=?, daten=? WHERE id=?", (profil["name"], daten, vorhanden["id"]))
+    else:
+        db().execute("INSERT INTO bankprofile(name, daten) VALUES (?,?)", (profil["name"], daten))
+    return bool(vorhanden)
+
+
+@app.route("/bankprofile")
+def bankprofile():
+    return _bankprofile_seite()
+
+
+@app.route("/bankprofile/analyse", methods=["POST"])
+def bankprofil_analyse():
+    f = request.files.get("datei")
+    if not f or not f.filename:
+        flash(tr("Bitte eine CSV-Datei auswählen."))
+        return redirect(url_for("bankprofile"))
+    text = csv_text(f.read())
+    try:
+        fest = fest_eingebautes_format(text)
+        if fest or ist_depot_export(text):
+            flash(tr("Diese Datei erkennt die App schon ({f}). Dafür brauchst du kein Profil.", f=fest or "Depot"))
+            return redirect(url_for("bankprofile"))
+        probe = "\n".join(text.splitlines()[:40])
+        a = csv_analyse(probe)
+    except ValueError as x:
+        flash(str(x))
+        return redirect(url_for("bankprofile"))
+    return _bankprofile_seite(_entwurf({"name": "", "trennzeichen": a["trennzeichen"], "datumsformat": a["datumsformat"],
+                                        "zahlenformat": a["zahlenformat"], "spalten": a["spalten"], "vorgemerkt_text": ""}, probe, a["alle_spalten"]))
+
+
+@app.route("/bankprofile/speichern", methods=["POST"])
+def bankprofil_speichern():
+    f = request.form
+    roh = {"name": f.get("name", ""), "trennzeichen": f.get("trennzeichen"), "datumsformat": f.get("datumsformat"), "zahlenformat": f.get("zahlenformat"),
+           "spalten": {k: f.get("s_" + k, "") for k in PROFIL_SPALTEN}, "vorgemerkt_text": f.get("vorgemerkt_text", "")}
+    probe = f.get("probe", "")[:60000]
+    if f.get("aktion") == "speichern":
+        try:
+            profil = profil_pruefen(roh)
+            parse_bankprofil(probe, profil)
+            ersetzt = _profil_speichern(profil)
+            db().commit()
+            flash(tr("Bankprofil „{n}“ aktualisiert.", n=profil["name"]) if ersetzt else tr("Bankprofil „{n}“ gespeichert. Du kannst die Datei jetzt normal importieren.", n=profil["name"]))
+            return redirect(url_for("bankprofile"))
+        except ValueError as x:
+            flash(str(x))
+    try:
+        spalten = csv_analyse_spalten(probe, roh["trennzeichen"])
+    except ValueError as x:
+        flash(str(x))
+        return redirect(url_for("bankprofile"))
+    roh["spalten"] = {k: v for k, v in roh["spalten"].items() if v in spalten}
+    return _bankprofile_seite(_entwurf(roh, probe, spalten))
+
+
+def csv_analyse_spalten(probe, trenner):
+    """Spaltennamen der Probe, wenn das Trennzeichen von Hand gewählt wurde."""
+    if trenner not in TRENNZEICHEN:
+        raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+    zeilen = csv_zeilen(probe, trenner)
+    haeufig = Counter(len(z) for z in zeilen if len(z) >= 2).most_common(1)
+    if not haeufig:
+        raise ValueError(tr("In der Datei wurden keine Spalten erkannt."))
+    kopf = next(z for z in zeilen if len(z) == haeufig[0][0])
+    return list(dict.fromkeys(c.strip() for c in kopf if c.strip()))
+
+
+@app.route("/bankprofile/loeschen", methods=["POST"])
+def bankprofil_loeschen():
+    db().execute("DELETE FROM bankprofile WHERE id=?", (request.form.get("id", type=int),))
+    db().commit()
+    flash(tr("Bankprofil gelöscht. Bereits importierte Buchungen bleiben erhalten."))
+    return redirect(url_for("bankprofile"))
+
+
+@app.route("/bankprofile/banken.json")
+def bankprofile_json():
+    pid = request.args.get("id", type=int)
+    liste = [{k: v for k, v in p.items() if k != "id"} for p in bankprofile_laden() if pid is None or p["id"] == pid]
+    inhalt = json.dumps({"format": "finanz-bankprofile", "version": 1, "profile": liste}, ensure_ascii=False, indent=2)
+    return Response(inhalt, mimetype="application/json", headers={"Content-Disposition": "attachment; filename=banken.json"})
+
+
+@app.route("/bankprofile/einspielen", methods=["POST"])
+def bankprofile_einspielen():
+    f = request.files.get("datei")
+    if not f or not f.filename:
+        flash(tr("Bitte eine JSON-Datei auswählen."))
+        return redirect(url_for("bankprofile"))
+    try:
+        roh = f.read(200001)
+        if len(roh) > 200000:
+            raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+        d = json.loads(csv_text(roh))
+        liste = d.get("profile") if isinstance(d, dict) and "profile" in d else d if isinstance(d, list) else [d]
+        if not isinstance(liste, list) or not liste or len(liste) > 100:
+            raise ValueError(tr("Das ist kein gültiges Bankprofil."))
+        profile = [profil_pruefen(p) for p in liste]     # erst alles prüfen, dann speichern
+        for p in profile:
+            _profil_speichern(p)
+        db().commit()
+        flash(tr("{n} Bankprofil(e) übernommen.", n=len(profile)))
+    except ValueError as x:
+        flash(str(x) if not isinstance(x, json.JSONDecodeError) else tr("Das ist kein gültiges Bankprofil."))
+    return redirect(url_for("bankprofile"))
+
+
 @app.route("/export.csv")
 def export_csv():
     rows = db().execute("""SELECT b.datum, k.name konto, b.gegenpartei, b.zweck, b.betrag, b.kategorie
@@ -3435,7 +3834,7 @@ def export_csv():
     w = csv.writer(buf, delimiter=";")
     w.writerow([tr(x) for x in ("Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Kategorie")])
     for r in rows:
-        w.writerow([r["datum"], r["konto"], r["gegenpartei"], r["zweck"], str(r["betrag"]).replace(".", ","), tr(r["kategorie"])])
+        w.writerow([r["datum"], konto_name(r["konto"]), r["gegenpartei"], r["zweck"], str(r["betrag"]).replace(".", ","), tr(r["kategorie"])])
     return Response("﻿" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=buchungen_export.csv"})
 

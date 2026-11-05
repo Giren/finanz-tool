@@ -19,8 +19,11 @@ LAUFZEIT = ["giro", "tagesgeld", "depot", "darlehen", "bargeld", "monatlich", "G
             "aus Buchung übernommen", "Manuelle Buchung", "Anfangsbestand", "Zubuchung", "Barzahlung", "Zugebucht", "Abgebucht",
             "Girokonten", "Sparkonten", "Depots", "Darlehenskonten", "Bargeld", "Giro", "Tagesgeld / Sparkonto", "Depot", "Darlehen",
             "Gegenpartei oder Zweck", "Gegenpartei", "Verwendungszweck", "Gegenpartei + Zweck",
-            "Art", "Datum", "Konto", "Betrag", "Notiz", "Kategorie"]
-NAMEN = {"FOKUS", "WEITERE", "SPEZIAL", "STEUER_ARTEN", "MONATE", "MODI", "MODUS_KAT", "RHYTHMEN", "JS_TEXTE"}
+            "Art", "Datum", "Konto", "Betrag", "Notiz", "Kategorie", "TT.MM.JJJJ", "JJJJ-MM-TT", "TT/MM/JJJJ", "MM/TT/JJJJ", "TT-MM-JJJJ",
+            "IBAN des eigenen Kontos", "Buchungsdatum", "Ausgang / Soll (wenn getrennte Spalten)", "Eingang / Haben (wenn getrennte Spalten)",
+            "Soll/Haben-Kennzeichen (S/H)", "Kontostand nach Buchung", "IBAN der Gegenseite", "Gegenpartei bei Eingängen (wenn eigene Spalte)",
+            "Referenz", "Buchungstext (Ersatz für leere Felder)", "Spalte für vorgemerkte Umsätze"]
+NAMEN = {"FOKUS", "WEITERE", "SPEZIAL", "STEUER_ARTEN", "MONATE", "MODI", "MODUS_KAT", "RHYTHMEN", "JS_TEXTE", "TRENNZEICHEN"}
 
 
 def texte():

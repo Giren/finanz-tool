@@ -13,7 +13,7 @@
     <label>{{ _("Zins danach (% p. a., Annahme)") }}<input name="folgezins" value="{{ ('%g'|format(d.folgezins)).replace('.', ',') if d and d.folgezins is not none else '' }}" inputmode="decimal"></label>
     <label>{{ _("Notiz") }}<input name="notiz" value="{{ d.notiz or '' if d else '' }}"></label>
     <label>{{ _("Monatliche Sondertilgung (€)") }}<input name="sonder_monatlich" value="{{ ('%.2f'|format(d.sonder_monatlich)).replace('.', ',') if d and d.sonder_monatlich is not none else '' }}" inputmode="decimal" placeholder="{{ _("leer = automatisch erkennen") }}"></label>
-    {% if dkonten %}<label>{{ _("Darlehenskonto (Import)") }}<select name="konto"><option value="">– {{ _("keins") }} –</option>{% for k in dkonten %}<option value="{{ k.id }}" {{ 'selected' if d and d.konto_id==k.id }}>{{ k.name }}</option>{% endfor %}</select></label>{% endif %}
+    {% if dkonten %}<label>{{ _("Darlehenskonto (Import)") }}<select name="konto"><option value="">– {{ _("keins") }} –</option>{% for k in dkonten %}<option value="{{ k.id }}" {{ 'selected' if d and d.konto_id==k.id }}>{{ k.name|konto }}</option>{% endfor %}</select></label>{% endif %}
   </div>
   <button>{{ _('Speichern') if d else _('Darlehen anlegen') }}</button>
 </form>
@@ -23,7 +23,7 @@
 
 {% if konten %}
 <div class="row">
-  <div class="card kpi"><div class="l">{{ _("Kontostand Haus") }}</div><div class="v">{{ konto_summe|eur }}</div><div class="muted" style="font-size:13px">{{ konten|map(attribute='name')|join(', ') }}</div></div>
+  <div class="card kpi"><div class="l">{{ _("Kontostand Haus") }}</div><div class="v">{{ konto_summe|eur }}</div><div class="muted" style="font-size:13px">{{ konten|map(attribute='name')|map('konto')|join(', ') }}</div></div>
   {% if darlehen %}
   <div class="card kpi"><div class="l">{{ _("Restschuld Darlehen") }}</div><div class="v neg">{{ rest_summe|eur }}</div><div class="muted" style="font-size:13px">{% if rate_summe %}{{ _('Rate zusammen {b} / Monat', b=rate_summe|eur) }}{% else %}{{ _('{n} Darlehen', n=darlehen|length) }}{% endif %}</div></div>
   {% endif %}
@@ -34,7 +34,7 @@
   <h2>{{ _("Baukonto im Verlauf") }}</h2>
   <div id="verlauf"></div>
   <table class="konten" style="margin-top:8px">
-    {% for s in stand %}<tr><td>{{ s.name }}</td><td class="r">{% if s.stand is not none %}{{ s.stand|eur }}{% else %}<span class="muted">{{ _("Kontostand unbekannt") }}</span>{% endif %}</td></tr>{% endfor %}
+    {% for s in stand %}<tr><td>{{ s.name|konto }}</td><td class="r">{% if s.stand is not none %}{{ s.stand|eur }}{% else %}<span class="muted">{{ _("Kontostand unbekannt") }}</span>{% endif %}</td></tr>{% endfor %}
   </table>
 </div>
 
@@ -54,7 +54,7 @@
   <h2>{{ _("Letzte Buchungen") }}</h2>
   <table class="buch">
     <tr class="kopf"><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("Konto") }}</th><th class="r">{{ _("Betrag") }}</th></tr>
-    {% for b in letzte %}<tr><td>{{ lang_datum(b.datum) }}</td><td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td><td class="muted">{{ b.konto }}</td><td class="r {{ 'pos' if b.betrag>0 }}">{{ b.betrag|eur }}</td></tr>
+    {% for b in letzte %}<tr><td>{{ lang_datum(b.datum) }}</td><td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td><td class="muted">{{ b.konto|konto }}</td><td class="r {{ 'pos' if b.betrag>0 }}">{{ b.betrag|eur }}</td></tr>
     {% else %}<tr><td colspan="4" class="muted">{{ _('Noch keine Buchungen – importiere die Umsatzliste unter <a href="{url}">Import</a>.', url=url_for('import_seite')) }}</td></tr>{% endfor %}
   </table>
   <p style="margin:8px 0 0;font-size:13px"><a href="{{ url_for('buchungen', konto=konten[0].id, haus=1) }}">{{ _("Alle Buchungen ansehen →") }}</a></p>

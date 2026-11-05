@@ -3,7 +3,7 @@
   <table class="konten">
     <tr><th>{{ _("Konto") }}</th><th class="r">{{ _("Anfang") }}<span class="dt"> {{ lang_datum(von) }}</span></th><th class="r">{{ _("Ende") }}<span class="dt"> {{ lang_datum(bis_eff) }}</span></th><th class="r">{{ _("Änderung") }}</th></tr>
     {% for z in zeilen_k %}<tr>
-      <td>{{ z.name }}</td>
+      <td>{{ z.name|konto }}</td>
       <td class="r">{% if z.anfang is not none %}{{ z.anfang|eur }}{% if z.ha %}<br><span class="muted hint" style="font-size:12px">{{ _("Stand") }} {{ lang_datum(z.ha) }}</span>{% endif %}{% else %}<span class="muted">{{ _("unbekannt") }}</span>{% endif %}</td>
       <td class="r">{% if z.ende is not none %}{{ z.ende|eur }}{% if z.he %}<br><span class="muted hint" style="font-size:12px">{{ _("Stand") }} {{ lang_datum(z.he) }}</span>{% endif %}{% else %}<span class="muted">{{ _("unbekannt") }}</span>{% endif %}</td>
       <td class="r {{ ('pos' if z.diff >= 0 else 'neg') if z.diff is not none }}">{% if z.diff is not none %}{{ ('+' if z.diff > 0.005 else '') ~ (z.diff|eur) }}{% else %}–{% endif %}</td>

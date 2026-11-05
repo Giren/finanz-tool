@@ -6,7 +6,7 @@
   {% if von and bis %}<input type="hidden" name="von" value="{{ von }}"><input type="hidden" name="bis" value="{{ bis }}">{% endif %}
   {% if typ %}<input type="hidden" name="typ" value="{{ typ }}">{% endif %}
   <select name="konto" onchange="this.form.submit()"><option value="">{{ _("Alle Konten") }}</option>
-    {% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if konto==k.id|string }}>{{ k.name }}</option>{% endfor %}</select>
+    {% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if konto==k.id|string }}>{{ k.name|konto }}</option>{% endfor %}</select>
   <select name="monat" onchange="this.form.submit()"><option value="">{{ _("Alle Monate") }}</option>
     {% for m in monate %}<option value="{{ m }}" {{ 'selected' if m==monat }}>{{ monat_label(m) }}</option>{% endfor %}</select>
   <select name="kategorie" onchange="this.form.submit()"><option value="">{{ _("Alle Kategorien") }}</option>
@@ -36,7 +36,7 @@
     <td>{{ b.datum[8:] }}.{{ b.datum[5:7] }}.{{ b.datum[2:4] }}</td>
     <td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span>
       {% if b.teil_von or b.betrag_orig is not none %}<br><span class="tag" style="font-size:12px" title="{{ _("Teil einer aufgeteilten Buchung") }}">{{ _("aufgeteilt") }}{% if b.betrag_orig is not none %} ({{ _("gesamt") }} {{ b.betrag_orig|abs|eur }}){% endif %}</span>{% endif %}</td>
-    <td class="muted">{{ b.konto }}</td>
+    <td class="muted">{{ b.konto|konto }}</td>
     <td class="r {{ 'pos' if b.betrag>0 else '' }}">{{ b.betrag|eur }}</td>
     <td>
       <select onchange="setzen({{ b.id }}, this)">

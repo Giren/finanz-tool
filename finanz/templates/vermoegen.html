@@ -4,7 +4,7 @@
 <div class="row">
   <div class="card kpi"><div class="l">{{ _("Gesamtvermögen") }}</div><div class="v">{{ summe|eur }}</div></div>
   {% for a in aktuell %}
-  <div class="card kpi"><div class="l">{{ a.name }}{% if a.typ=='tagesgeld' %} {{ _("(Notgroschen)") }}{% endif %}</div>
+  <div class="card kpi"><div class="l">{{ a.name|konto }}{% if a.typ=='tagesgeld' %} {{ _("(Notgroschen)") }}{% endif %}</div>
     <div class="v">{{ a.saldo|eur if a.saldo is not none else '–' }}</div>
     <div class="muted" style="font-size:13px">{{ (_('Stand') ~ ' ' ~ a.datum[8:] ~ '.' ~ a.datum[5:7] ~ '.' ~ a.datum[:4]) if a.datum else _('noch kein Stand') }}</div>
     {% if a.saldo is none and a.typ != 'depot' %}<form method="post" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input type="hidden" name="konto" value="{{ a.id }}"><input type="hidden" name="datum" value="{{ heute }}"><input name="saldo" placeholder="{{ _("Stand heute, z. B. 1.234,56") }}" required style="min-width:150px"><button class="sec">{{ _("Speichern") }}</button></form>{% endif %}</div>
@@ -40,7 +40,7 @@
   <div class="card"><h2>{{ _("Stand von Hand eintragen") }}</h2>
     <p class="muted" style="margin-top:0">{{ _("Konten mit CSV-Export liefern den Stand automatisch. Für Korrekturen oder fehlende Stände:") }}</p>
     <form method="post" style="display:grid;gap:8px">
-      <select name="konto">{% for k in konten %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select>
+      <select name="konto">{% for k in konten %}<option value="{{ k.id }}">{{ k.name|konto }}</option>{% endfor %}</select>
       <input type="date" name="datum" value="{{ heute }}" required>
       <input name="saldo" placeholder="z. B. 12.345,67" required>
       <button>{{ _("Speichern") }}</button>

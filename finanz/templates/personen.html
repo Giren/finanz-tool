@@ -34,12 +34,12 @@
 
 <div class="card" style="margin-bottom:16px">
   <h2>{{ _("Konten zuordnen") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("ein Konto kann mehreren Personen zugeordnet sein (gemeinsames Konto)") }}</span></h2>
-  {% if nicht_zugeordnet %}<div class="warn">{{ _("Nicht zugeordnet (für niemanden sichtbar):") }} {{ nicht_zugeordnet|map(attribute='name')|join(', ') }}</div>{% endif %}
+  {% if nicht_zugeordnet %}<div class="warn">{{ _("Nicht zugeordnet (für niemanden sichtbar):") }} {{ nicht_zugeordnet|map(attribute='name')|map('konto')|join(', ') }}</div>{% endif %}
   <form method="post">
     <input type="hidden" name="aktion" value="zuordnung">
     <table class="matrix">
       <tr><th>{{ _("Konto") }}</th>{% for p in rows %}<th>{{ p.name }}</th>{% endfor %}</tr>
-      {% for k in konten %}<tr><td>{{ k.name }} <span class="tag">{{ tr(k.typ) }}</span></td>
+      {% for k in konten %}<tr><td>{{ k.name|konto }} <span class="tag">{{ tr(k.typ) }}</span></td>
         {% for p in rows %}<td class="mz"><label title="{{ _('Konto ist für {n} sichtbar', n=p.name) }}"><input type="checkbox" name="z_{{ p.id }}_{{ k.id }}" {{ 'checked' if (p.id, k.id) in zu }}> <span>{{ _("sehen") }}</span></label>
           <label title="{{ _('Zählt bei {n} in Übersicht, Auswertung und Vermögen mit', n=p.name) }}"><input type="checkbox" name="e_{{ p.id }}_{{ k.id }}" {{ 'checked' if (p.id, k.id) in ein }}> <span>{{ _("mitrechnen") }}</span></label></td>{% endfor %}
       </tr>{% endfor %}

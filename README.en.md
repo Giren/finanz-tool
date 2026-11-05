@@ -4,6 +4,8 @@
 
 A local personal finance overview (Flask + SQLite) that runs entirely without the cloud. You import transaction lists (DKB, Volksbank, Sparkasse) and securities account exports by hand as CSV files; securities account exports also work as PDF.
 
+You can connect other banks without changing the program by using bank profiles (Import > Bank profiles). Profiles only contain column names and formats and can be shared as `banken.json`.
+
 ## Languages
 
 The app is available in German and English. The button at the top right switches the language; without a choice of your own, the app follows your browser language. You can add more languages as `finanz/static/i18n/<language>.json`; `python3 tools/i18n_check.py <language>` shows what is still missing.

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ _("Bankprofile") }}</h1>
+<p class="muted">{{ _("Mit einem Bankprofil importierst du Umsatzlisten weiterer Banken: Einmal die Spalten zuordnen, danach erkennt die App die Datei beim normalen Import von selbst. DKB, Volksbank und Sparkasse brauchen kein Profil.") }}</p>
+
+{% if entwurf %}
+<div class="card" style="margin-bottom:16px">
+  <h2 style="margin-top:0">{{ _("Spalten zuordnen") }}</h2>
+  <p class="muted" style="margin-top:0">{{ _("Die App hat die Zuordnung vorbelegt. Prüfe sie anhand der Vorschau. Im Profil stehen nur Spaltennamen und Formate, deine Umsätze werden hier nicht gespeichert.") }}</p>
+  <form method="post" action="{{ url_for('bankprofil_speichern') }}">
+    <textarea name="probe" hidden>{{ entwurf.probe }}</textarea>
+    <div class="hform">
+      <label>{{ _("Name der Bank") }}<input name="name" value="{{ entwurf.name }}" maxlength="40" placeholder="{{ _("z. B. Meine Bank") }}"></label>
+      <label>{{ _("Trennzeichen") }}<select name="trennzeichen">{% for key, text in trennzeichen.items() %}<option value="{{ key }}" {{ 'selected' if entwurf.trennzeichen==key }}>{{ tr(text) }}</option>{% endfor %}</select></label>
+      <label>{{ _("Datumsformat") }}<select name="datumsformat">{% for key in datumsformate %}<option value="{{ key }}" {{ 'selected' if entwurf.datumsformat==key }}>{{ tr(key) }}</option>{% endfor %}</select></label>
+      <label>{{ _("Zahlenformat") }}<select name="zahlenformat">{% for key, text in zahlenformate.items() %}<option value="{{ key }}" {{ 'selected' if entwurf.zahlenformat==key }}>{{ text }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="hform" style="margin-top:10px">
+      {% for key, text, _namen in felder %}<label>{{ tr(text) }}<select name="s_{{ key }}"><option value="">– {{ _("keine") }} –</option>{% for c in entwurf.alle_spalten %}<option value="{{ c }}" {{ 'selected' if entwurf.spalten.get(key)==c }}>{{ c }}</option>{% endfor %}</select></label>
+      {% endfor %}
+      <label>{{ _("Vorgemerkt erkennen am Text") }}<input name="vorgemerkt_text" value="{{ entwurf.vorgemerkt_text or '' }}" maxlength="40" placeholder="{{ _("z. B. vorgemerkt") }}"></label>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button class="sec" name="aktion" value="vorschau">{{ _("Vorschau aktualisieren") }}</button>
+      <button name="aktion" value="speichern">{{ _("Profil speichern") }}</button>
+      <a class="btn" href="{{ url_for('bankprofile') }}" style="background:var(--bg);color:var(--text);border:1px solid var(--line)">{{ _("Abbrechen") }}</a>
+    </div>
+  </form>
+  <h2 style="margin-top:18px">{{ _("Vorschau") }}</h2>
+  {% if entwurf.fehler %}<div class="warn">{{ entwurf.fehler }}</div>
+  {% elif entwurf.vorschau %}
+  <table>
+    <tr><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("IBAN der Gegenseite") }}</th><th class="r">{{ _("Betrag") }}</th></tr>
+    {% for r in entwurf.vorschau %}<tr><td style="white-space:nowrap">{{ lang_datum(r.datum) }}</td><td>{{ r.gp }}<br><span class="muted" style="font-size:13px">{{ r.zweck }}</span></td><td class="muted">{{ r.iban }}</td><td class="r {{ 'pos' if r.betrag > 0 }}">{{ r.betrag|eur }}</td></tr>{% endfor %}
+  </table>
+  <p class="muted" style="margin:8px 0 0;font-size:13px">{% if entwurf.saldo is not none %}{{ _("Kontostand laut Datei: {b}", b=entwurf.saldo|eur) }}{% else %}{{ _("Kein Kontostand erkannt. Du kannst ihn nach dem Import unter Vermögen eintragen.") }}{% endif %}{% if entwurf.uebersprungen %} · {{ _("{n} Zeile(n) ohne Datum oder Betrag übersprungen", n=entwurf.uebersprungen) }}{% endif %}</p>
+  {% else %}<p class="muted" style="margin:0">{{ _("Noch keine Zeilen erkannt. Prüfe die Zuordnung.") }}</p>{% endif %}
+</div>
+{% else %}
+<div class="card" style="max-width:640px;margin-bottom:16px">
+  <h2 style="margin-top:0">{{ _("Neues Profil anlegen") }}</h2>
+  <p class="muted" style="margin-top:0">{{ _("Wähle eine Umsatzliste deiner Bank als CSV. Sie wird nur zum Zuordnen gelesen und nicht importiert oder gespeichert.") }}</p>
+  <form method="post" action="{{ url_for('bankprofil_analyse') }}" enctype="multipart/form-data">
+    <input type="file" name="datei" accept=".csv,.txt" required> <button>{{ _("Datei prüfen") }}</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card" style="max-width:640px;margin-bottom:16px">
+  <h2 style="margin-top:0">{{ _("Deine Profile") }}</h2>
+  {% if profile %}
+  <table>
+    {% for p in profile %}<tr><td><b>{{ p.name }}</b><br><span class="muted" style="font-size:13px">{{ tr(p.datumsformat) }} · {{ zahlenformate[p.zahlenformat] }} · {{ tr(trennzeichen[p.trennzeichen]) }}</span></td>
+      <td class="r" style="white-space:nowrap"><a class="btn" href="{{ url_for('bankprofile_json', id=p.id) }}" style="background:var(--bg);color:var(--text);border:1px solid var(--line)">JSON</a>
+        <form method="post" action="{{ url_for('bankprofil_loeschen') }}" style="display:inline" onsubmit="return confirm({{ _js('Bankprofil „{n}“ löschen? Bereits importierte Buchungen bleiben erhalten.', n=p.name) }})"><input type="hidden" name="id" value="{{ p.id }}"><button class="sec">{{ _("Löschen") }}</button></form></td></tr>{% endfor %}
+  </table>
+  <p style="margin:10px 0 0"><a href="{{ url_for('bankprofile_json') }}">{{ _("Alle als banken.json herunterladen") }}</a></p>
+  {% else %}<p class="muted" style="margin:0">{{ _("Noch keine Profile angelegt.") }}</p>{% endif %}
+</div>
+
+<div class="card" style="max-width:640px">
+  <h2 style="margin-top:0">{{ _("Profile einspielen") }}</h2>
+  <p class="muted" style="margin-top:0">{{ _("Übernimmt eine JSON-Datei, die du oder jemand anderes hier heruntergeladen hat. Ein Profil mit gleichem Namen wird ersetzt.") }}</p>
+  <form method="post" action="{{ url_for('bankprofile_einspielen') }}" enctype="multipart/form-data">
+    <input type="file" name="datei" accept=".json,application/json" required> <button class="sec">{{ _("Einspielen") }}</button>
+  </form>
+</div>
+{% endblock %}

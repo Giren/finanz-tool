@@ -5,6 +5,8 @@
 Lokale Finanzübersicht (Flask + SQLite), komplett ohne Cloud: Umsatzlisten (DKB, Volksbank, Sparkasse) und Depotexporte
 werden von Hand als CSV (Depot auch als PDF) importiert.
 
+Weitere Banken lassen sich ohne Änderung am Programm über Bankprofile anbinden (Import > Bankprofile). Profile enthalten nur Spaltennamen und Formate und lassen sich als `banken.json` teilen.
+
 ## Sprachen
 
 Die App gibt es auf Deutsch und Englisch. Der Knopf oben rechts schaltet um, ohne eigene Wahl folgt sie der Browsersprache. Weitere Sprachen lassen sich als `finanz/static/i18n/<sprache>.json` ergänzen; `python3 tools/i18n_check.py <sprache>` zeigt, was noch fehlt.

@@ -13,7 +13,7 @@
   </div>
   <div class="card" style="max-width:460px">
     <h2>{{ _("Meine Konten") }}</h2>
-    {% for k in konten %}<div style="padding:4px 0">{{ k.name }} <span class="tag">{{ tr(k.typ) }}</span></div>
+    {% for k in konten %}<div style="padding:4px 0">{{ k.name|konto }} <span class="tag">{{ tr(k.typ) }}</span></div>
     {% else %}<p class="muted">{{ _("Dir ist noch kein Konto zugeordnet. Ein Administrator kann das unter „Personen“ tun.") }}</p>{% endfor %}
   </div>
 </div>

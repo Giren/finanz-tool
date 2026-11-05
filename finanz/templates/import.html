@@ -9,16 +9,17 @@
     <li>{{ _("<b>Depot-Export</b> (beginnt mit „Datum der Erstellung“): wird automatisch erkannt und deinem ersten Depot-Konto zugeordnet. Jeder Export ist ein Stichtag und baut den Depot-Verlauf auf.") }}</li>
   </ul>
   <form method="post" enctype="multipart/form-data" style="display:grid;gap:10px">
-    <label>{{ _("Konto (für Umsatzlisten)") }}<br><select name="konto">{% for k in konten %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select></label>
+    <label>{{ _("Konto (für Umsatzlisten)") }}<br><select name="konto">{% for k in konten %}<option value="{{ k.id }}">{{ k.name|konto }}</option>{% endfor %}</select></label>
     <input type="file" name="dateien" accept=".csv,.pdf" multiple required>
     <button>{{ _("Importieren") }}</button>
   </form>
+  <p class="muted" style="margin:10px 0 0;font-size:13px">{{ _('Andere Bank? Lege dafür ein <a href="{url}">Bankprofil</a> an, ganz ohne Änderung am Programm.', url=url_for('bankprofile')) }}</p>
 </div>
 {% if hinweise %}
 <div class="card" style="max-width:640px;margin-bottom:16px">
   <h2>{{ _("⚠ Lücken-Prüfung") }}</h2>
   <p class="muted" style="margin-top:0">{{ _("Hinweise auf fehlende Buchungen. Einfach den Zeitraum noch einmal importieren – bereits vorhandene Buchungen werden übersprungen.") }}</p>
-  <ul style="padding-left:18px;margin:0">{% for h in hinweise %}<li style="margin-bottom:10px"><b>{{ h.konto }}:</b> {{ h.text }}
+  <ul style="padding-left:18px;margin:0">{% for h in hinweise %}<li style="margin-bottom:10px"><b>{{ h.konto|konto }}:</b> {{ h.text }}
     <form method="post" action="{{ url_for('luecken_bestaetigen') }}" style="margin-top:6px"><input type="hidden" name="key" value="{{ h.key }}"><button class="sec" title="{{ _("Ich habe geprüft: Das ist so richtig, der Hinweis soll verschwinden") }}">{{ _("Ist so – bestätigen") }}</button></form></li>{% endfor %}</ul>
 </div>
 {% elif konten %}
@@ -27,7 +28,7 @@
 {% if bestaetigt %}
 <details class="card" style="max-width:640px;margin-bottom:16px">
   <summary style="cursor:pointer"><b>{{ _("Bestätigte Hinweise") }}</b> <span class="muted">({{ bestaetigt|length }})</span></summary>
-  {% for b in bestaetigt %}<form method="post" action="{{ url_for('luecken_bestaetigen') }}" class="best"><span class="muted"><b>{{ b.konto }}:</b> {{ b.text }}</span><input type="hidden" name="key" value="{{ b.schluessel }}"><button class="sec" name="wieder" value="1">{{ _("Wieder anzeigen") }}</button></form>{% endfor %}
+  {% for b in bestaetigt %}<form method="post" action="{{ url_for('luecken_bestaetigen') }}" class="best"><span class="muted"><b>{{ b.konto|konto }}:</b> {{ b.text }}</span><input type="hidden" name="key" value="{{ b.schluessel }}"><button class="sec" name="wieder" value="1">{{ _("Wieder anzeigen") }}</button></form>{% endfor %}
 </details>
 {% endif %}
 
@@ -37,7 +38,7 @@
   <table class="proto" style="margin-top:8px">
     {% for p in protokoll %}<tr{% if p.rueckgaengig %} style="opacity:.55"{% endif %}>
       <td class="muted" style="white-space:nowrap">{{ p.zeit[8:10] }}.{{ p.zeit[5:7] }}.{{ p.zeit[2:4] }} {{ p.zeit[11:] }}</td>
-      <td>{{ p.dateiname or '–' }}<br><span class="muted" style="font-size:13px">{{ p.konto }}{% if p.von %} · {{ lang_datum(p.von) }}{% if p.bis != p.von %} – {{ lang_datum(p.bis) }}{% endif %}{% endif %}{% if p.person %} · {{ p.person }}{% endif %}</span></td>
+      <td>{{ p.dateiname or '–' }}<br><span class="muted" style="font-size:13px">{{ p.konto|konto }}{% if p.von %} · {{ lang_datum(p.von) }}{% if p.bis != p.von %} – {{ lang_datum(p.bis) }}{% endif %}{% endif %}{% if p.person %} · {{ p.person }}{% endif %}</span></td>
       <td class="r" style="font-size:13px">{% if p.art == 'depot' %}{{ _("Depot-Stand") }}{% else %}{{ p.neu }} {{ _("neu") }}<br><span class="muted">{{ p.doppelt }} {{ _("vorhanden") }}</span>{% endif %}</td>
       <td class="r">{% if p.rueckgaengig %}<span class="muted">{{ _("rückgängig") }}</span>{% elif p.art == 'csv' %}
         <form method="post" action="{{ url_for('import_zurueck', iid=p.id) }}" onsubmit="return confirm({{ _js('Die {n} mit diesem Import neu hinzugekommenen Buchungen werden wieder entfernt (auch manuelle Kategorien daran). Fortfahren?', n=p.neu) }})"><button class="sec">{{ _("Rückgängig") }}</button></form>{% endif %}</td>
@@ -51,7 +52,7 @@
   <p class="muted" style="margin-top:0">{{ _("Mit der <b>IBAN</b> erkennt die App Überweisungen zwischen deinen eigenen Konten (Girokonto → Tagesgeld, Baukonto, Depot …). Wähle, wie ein Übertrag <i>auf</i> dieses Konto gezählt wird. Die IBAN steht im DKB-Export in der Spalte „IBAN“ der Gegenseite.") }}</p>
   {% for k in konten %}
   <form method="post" action="{{ url_for('konto_einstellung', kid=k.id) }}" class="kform">
-    <div class="khead"><b>{{ k.name }}</b> <span class="muted">({{ tr({'giro':'Giro','tagesgeld':'Tagesgeld / Sparkonto','depot':'Depot','darlehen':'Darlehen','bargeld':'Bargeld'}[k.typ]) }})</span></div>
+    <div class="khead"><b>{{ k.name|konto }}</b> <span class="muted">({{ tr({'giro':'Giro','tagesgeld':'Tagesgeld / Sparkonto','depot':'Depot','darlehen':'Darlehen','bargeld':'Bargeld'}[k.typ]) }})</span></div>
     <input name="iban" value="{{ k.iban or '' }}" placeholder="{{ _("IBAN dieses Kontos") }}" autocomplete="off">
     <label class="kzeile" style="flex:1 0 100%;font-size:13px" class="muted">{{ _("Überweisungen <b>auf dieses Konto</b> (vom Giro oder anderen eigenen Konten) zählen als:") }}</label>
     <select name="ziel_modus">{% for key, text in modi.items() %}<option value="{{ key }}" {{ 'selected' if k.ziel_modus==key }}>{{ tr(text) }}</option>{% endfor %}</select>

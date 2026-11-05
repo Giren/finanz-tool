@@ -5,7 +5,7 @@
 <div class="row">
   <div class="card kpi"><div class="l">{{ _("In Töpfen") }}</div><div class="v">{{ summe|eur }}</div></div>
   {% for k in je_konto %}
-  <div class="card kpi"><div class="l">{{ k.name }}</div>
+  <div class="card kpi"><div class="l">{{ k.name|konto }}</div>
     <div class="v">{{ k.saldo|eur if k.saldo is not none else '–' }}</div>
     <div class="muted" style="font-size:13px">
       {% if k.rest is not none %}{{ k.verteilt|eur }} {{ _("verteilt") }} · <span class="{{ 'neg' if k.rest < -0.005 else '' }}">{{ k.rest|eur }} {{ _("nicht zugeordnet") }}</span>{% else %}{{ _("Kontostand fehlt (unter „Vermögen“ eintragen)") }}{% endif %}
@@ -19,7 +19,7 @@
   <div class="card" style="min-width:300px;max-width:420px">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
       <h2 style="margin:0">{{ t.name }}{% if t.notgroschen %} <span class="tag">{{ _("Notgroschen") }}</span>{% endif %}</h2>
-      <span class="tag">{{ t.konto_name }}</span>
+      <span class="tag">{{ t.konto_name|konto }}</span>
     </div>
     <div class="kpi" style="margin:8px 0"><div class="v">{{ t.stand|eur }}</div>
       {% if t.ziel %}<div class="muted" style="font-size:13px">{{ _("Ziel") }} {{ t.ziel|eur }} · {{ '%.0f'|format(t.prozent) }} {{ _("% erreicht") }}{% if t.ziel > t.stand %} · {{ _("noch") }} {{ (t.ziel - t.stand)|eur }}{% endif %}</div>{% endif %}</div>
@@ -44,7 +44,7 @@
       <form method="post" style="display:grid;gap:6px;margin-top:6px">
         <input type="hidden" name="aktion" value="aendern"><input type="hidden" name="id" value="{{ t.id }}">
         <input name="name" value="{{ t.name }}" required>
-        <select name="konto">{% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if k.id==t.konto_id }}>{{ k.name }}</option>{% endfor %}</select>
+        <select name="konto">{% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if k.id==t.konto_id }}>{{ k.name|konto }}</option>{% endfor %}</select>
         <input name="ziel" placeholder="{{ _("Zielbetrag (optional)") }}" value="{{ ('%.2f'|format(t.ziel)).replace('.', ',') if t.ziel else '' }}">
         <input name="start" placeholder="{{ _("Betrag im Topf") }}" value="{{ ('%.2f'|format(t.start)).replace('.', ',') if t.start else '' }}">
         <label><input type="checkbox" name="notgroschen" {{ 'checked' if t.notgroschen }}> {{ _("zählt als Notgroschen") }}</label>
@@ -70,7 +70,7 @@
   <form method="post" style="display:grid;gap:8px">
     <input type="hidden" name="aktion" value="anlegen">
     <input name="name" placeholder="{{ _("Name, z. B. Haus, Kleidung, Urlaub") }}" required>
-    <label>{{ _("Liegt auf Konto") }}<br><select name="konto" style="width:100%">{% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if k.id==standard }}>{{ k.name }}</option>{% endfor %}</select></label>
+    <label>{{ _("Liegt auf Konto") }}<br><select name="konto" style="width:100%">{% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if k.id==standard }}>{{ k.name|konto }}</option>{% endfor %}</select></label>
     <input name="ziel" placeholder="{{ _("Zielbetrag (optional), z. B. 20.000") }}">
     <input name="start" placeholder="{{ _("Betrag, der aktuell im Topf liegt") }}">
     <label><input type="checkbox" name="notgroschen"> {{ _("zählt als Notgroschen") }}</label>
