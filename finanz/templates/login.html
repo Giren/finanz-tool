@@ -5,9 +5,10 @@
   {% if fehler %}<div class="warn">{{ fehler }}</div>{% endif %}
   <form method="post" class="pform">
     <input type="hidden" name="weiter" value="{{ weiter }}">
-    <label>Name</label><input name="name" autocomplete="username" autofocus required>
-    <label>Passwort</label><input type="password" name="passwort" autocomplete="current-password" required>
-    <button type="submit" style="width:100%">Anmelden</button>
+    <label>{{ _("Name") }}</label><input name="name" autocomplete="username" autofocus required>
+    <label>{{ _("Passwort") }}</label><input type="password" name="passwort" autocomplete="current-password" required>
+    <button type="submit" style="width:100%">{{ _("Anmelden") }}</button>
   </form>
+  {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" style="margin-top:10px;text-align:center"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="sec" name="sprache" value="{{ code }}" lang="{{ code }}">🌐 {{ name }}</button></form>{% endfor %}
 </div>
 {% endblock %}

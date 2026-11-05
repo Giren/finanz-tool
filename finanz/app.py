@@ -15,7 +15,8 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
-from flask import Flask, abort, g, redirect, render_template, request, session, url_for, flash, jsonify, Response
+from flask import Flask, abort, g, has_request_context, redirect, render_template, request, session, url_for, flash, jsonify, Response
+from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -53,10 +54,83 @@ app.secret_key = _geheimnis()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30)
 
 
+# Sprachen --------------------------------------------------------------
+# Deutsch ist die Ausgangssprache: static/i18n/<sprache>.json enthält {"deutscher Text": "Übersetzung"}.
+# Die Dateien liegen unter static/, damit sie auch mit dem Update per ZIP und im Dockerfile mitkommen.
+def _uebersetzungen_laden():
+    texte = {}
+    ordner = os.path.join(BASE, "static", "i18n")
+    try:
+        dateien = sorted(os.listdir(ordner))
+    except OSError:
+        return texte
+    for datei in dateien:
+        if datei.endswith(".json"):
+            try:
+                with open(os.path.join(ordner, datei), encoding="utf-8") as f:
+                    texte[datei[:-5]] = json.load(f)
+            except (OSError, ValueError):
+                pass
+    return texte
+
+
+UEBERSETZUNGEN = _uebersetzungen_laden()
+SPRACHEN = {"de": "Deutsch", **{code: d.get("_name", code) for code, d in UEBERSETZUNGEN.items()}}
+_PLATZHALTER = re.compile(r"\{(\w+)\}")
+# Texte, die charts.js und maske.js im Browser brauchen
+JS_TEXTE = ["Ausgaben", "Keine Daten vorhanden.", "Klick: Buchungen anzeigen", "Buchungen dieser Kategorie anzeigen", "keine Werte",
+            "Summe", "Noch keine Stände vorhanden.", "Woher", "Verfügbar", "Wohin", "← seitlich wischen →", "Diagramm", "Liste",
+            "{p} von „{n}“", "Gesamt", "👁‍🗨 Werte zeigen", "👁 Werte verbergen"]
+
+
+def sprache():
+    """Sprache der Anfrage: Einstellung der Person, sonst Sitzung, sonst Browser."""
+    if not has_request_context():
+        return "de"
+    p = g.get("person")
+    if p is not None:
+        try:
+            if p["sprache"] in SPRACHEN:
+                return p["sprache"]
+        except (IndexError, KeyError):
+            pass
+    s = session.get("sprache")
+    if s in SPRACHEN:
+        return s
+    return request.accept_languages.best_match(list(SPRACHEN), default="de")
+
+
+def _fuellen(text, werte, wandel=str):
+    if not werte:
+        return text
+    return _PLATZHALTER.sub(lambda m: wandel(werte[m.group(1)]) if m.group(1) in werte else m.group(0), text)
+
+
+def tr(text, **werte):
+    """Übersetzt einen deutschen Text. Unbekannte Texte (z. B. eigene Kategorien) bleiben unverändert."""
+    return _fuellen(UEBERSETZUNGEN.get(sprache(), {}).get(text, text), werte)
+
+
+def _tr_html(text, **werte):
+    """Für Templates: Der Text selbst darf HTML enthalten, eingesetzte Werte werden maskiert."""
+    return Markup(_fuellen(UEBERSETZUNGEN.get(sprache(), {}).get(text, text), werte, lambda v: str(escape(v))))
+
+
+def _tr_js(text, **werte):
+    """Für JavaScript in HTML-Attributen, z. B. onsubmit="return confirm(...)"."""
+    return escape(json.dumps(tr(text, **werte), ensure_ascii=False))
+
+
+app.jinja_env.globals.update(_=_tr_html, _js=_tr_js, tr=tr)
+app.jinja_env.filters["kat"] = lambda x: tr(x) if x else x
+app.jinja_env.filters["kat_paare"] = lambda liste: [[k, tr(k)] for k in liste]
+
+
 @app.context_processor
 def global_vars():
     return {"version": VERSION, "update_moeglich": bool(UPDATE_DIR), "person": g.get("person"), "ist_admin": ist_admin(),
-            "personen_modus": personen_aktiv(), "ausgleich_nav": ausgleich_nav(), "haus_nav": haus_nav()}
+            "personen_modus": personen_aktiv(), "ausgleich_nav": ausgleich_nav(), "haus_nav": haus_nav(),
+            "sprache": sprache(), "sprachen": SPRACHEN, "js_texte": {k: tr(k) for k in JS_TEXTE}}
 
 def haus_nav():
     try:
@@ -315,12 +389,12 @@ def zugang_und_sicherung():
             g.person = db().execute("SELECT * FROM personen WHERE id=?", (session["pid"],)).fetchone()
         if not g.person:
             session.pop("pid", None)
-            if request.endpoint != "login":
+            if request.endpoint not in ("login", "sprache_setzen"):
                 return redirect(url_for("login", weiter=request.full_path.rstrip("?") if request.method == "GET" else ""))
     elif PASSWORT:
         a = request.authorization
         if not a or not hmac.compare_digest((a.password or "").encode(), PASSWORT.encode()):
-            return Response("Bitte anmelden (Benutzername beliebig).", 401, {"WWW-Authenticate": 'Basic realm="Finanzen"'})
+            return Response(tr("Bitte anmelden (Benutzername beliebig)."), 401, {"WWW-Authenticate": 'Basic realm="Finanzen"'})
     if _letzte_sicherung["tag"] != date.today():
         _letzte_sicherung["tag"] = date.today()
         try:
@@ -386,6 +460,8 @@ def init_db():
         c.execute("ALTER TABLE darlehen ADD COLUMN konto_id INTEGER")
     if "sonder_monatlich" not in spalten("darlehen"):
         c.execute("ALTER TABLE darlehen ADD COLUMN sonder_monatlich REAL")
+    if "sprache" not in spalten("personen"):
+        c.execute("ALTER TABLE personen ADD COLUMN sprache TEXT")
     if "einrechnen" not in spalten("person_konten"):
         c.execute("ALTER TABLE person_konten ADD COLUMN einrechnen INTEGER NOT NULL DEFAULT 1")
     if "haus" not in spalten("konten"):
@@ -517,7 +593,7 @@ def regel_stichwort(feld, st, st2="", genau1=False, genau2=False):
 
 def regel_anzeige(stich, feld):
     def t(x):
-        return f"„{x[1:]}“ (genau)" if x.startswith(EXAKT) else x
+        return f"„{x[1:]}“ ({tr('genau')})" if x.startswith(EXAKT) else x
     if feld == "kombi":
         a, _, b = stich.partition(KOMBI_SEP)
         return f"{t(a)}  +  {t(b)}"
@@ -617,7 +693,7 @@ def datum_iso(s):
             return datetime.strptime(s, fmt).date().isoformat()
         except ValueError:
             pass
-    raise ValueError(f"Unbekanntes Datum: {s}")
+    raise ValueError(tr("Unbekanntes Datum: {s}", s=s))
 
 
 def saldo_zahl(text):
@@ -644,7 +720,7 @@ def parse_sparkasse(zeilen):
     """Sparkasse (CSV-CAMT): Spalten 'Auftragskonto', 'Buchungstag', 'Beguenstigter/Zahlungspflichtiger', 'Betrag' …"""
     kopf = next((i for i, z in enumerate(zeilen) if "Buchungstag" in [c.strip() for c in z] and "Betrag" in [c.strip() for c in z]), None)
     if kopf is None:
-        raise ValueError("Keine Sparkassen-Kopfzeile ('Buchungstag', 'Betrag') gefunden.")
+        raise ValueError(tr("Keine Sparkassen-Kopfzeile ('Buchungstag', 'Betrag') gefunden."))
     idx = {name.strip(): j for j, name in enumerate(zeilen[kopf])}
 
     def feld(z, name):
@@ -684,7 +760,7 @@ def parse_dkb(zeilen):
             kopf = i
             break
     if kopf is None:
-        raise ValueError("Keine DKB-Kopfzeile ('Buchungsdatum') gefunden – ist das ein DKB-Export?")
+        raise ValueError(tr("Keine DKB-Kopfzeile ('Buchungsdatum') gefunden – ist das ein DKB-Export?"))
     idx = {name: j for j, name in enumerate(zeilen[kopf])}
     rows = []
     for z in zeilen[kopf + 1:]:
@@ -705,11 +781,11 @@ def parse_volksbank(zeilen):
     """Volksbank/Raiffeisenbank (Atruvia): Spalten 'Buchungstag', 'Name Zahlungsbeteiligter', 'Saldo nach Buchung' …"""
     kopf = next((i for i, z in enumerate(zeilen) if "Buchungstag" in [c.strip() for c in z]), None)
     if kopf is None:
-        raise ValueError("Keine Volksbank-Kopfzeile ('Buchungstag') gefunden.")
+        raise ValueError(tr("Keine Volksbank-Kopfzeile ('Buchungstag') gefunden."))
     idx = {name.strip(): j for j, name in enumerate(zeilen[kopf])}
     for pflicht in ("Buchungstag", "Betrag"):
         if pflicht not in idx:
-            raise ValueError(f"Spalte '{pflicht}' fehlt – ist das ein Volksbank-Export?")
+            raise ValueError(tr("Spalte '{p}' fehlt – ist das ein Volksbank-Export?", p=pflicht))
 
     def feld(z, name):
         j = idx.get(name)
@@ -773,10 +849,10 @@ def import_csv(inhalt: str, konto_id: int, dateiname: str = ""):
         anderes = next((x for x in db().execute("SELECT id, name, iban FROM konten WHERE id!=?", (konto_id,))
                         if iban_norm(x["iban"]) == p["iban"]), None)
         if k["iban"] and iban_norm(k["iban"]) != p["iban"]:
-            raise ValueError(f"Die Datei gehört zur IBAN {p['iban']}, das gewählte Konto „{k['name']}“ hat aber {iban_norm(k['iban'])}. "
-                             "Bitte das richtige Konto wählen (oder die IBAN unter Import > Konten korrigieren).")
+            raise ValueError(tr("Die Datei gehört zur IBAN {i}, das gewählte Konto „{k}“ hat aber {j}. Bitte das richtige Konto wählen (oder die IBAN unter Import > Konten korrigieren).",
+                                i=p["iban"], k=k["name"], j=iban_norm(k["iban"])))
         if anderes:
-            raise ValueError(f"Die Datei gehört zum Konto „{anderes['name']}“ (IBAN {p['iban']}) – bitte dieses Konto wählen.")
+            raise ValueError(tr("Die Datei gehört zum Konto „{k}“ (IBAN {i}) – bitte dieses Konto wählen.", k=anderes["name"], i=p["iban"]))
         if not k["iban"]:
             db().execute("UPDATE konten SET iban=? WHERE id=?", (p["iban"], konto_id))
             iban_gesetzt = True
@@ -860,7 +936,7 @@ def import_depot(inhalt, dateiname=""):
     zeilen = [z for z in csv.reader(io.StringIO(inhalt.lstrip("\ufeff")), delimiter=";") if any(c.strip() for c in z)]
     kopf = next((i for i, z in enumerate(zeilen) if z[0].strip().startswith("Datum der Erstellung")), None)
     if kopf is None:
-        raise ValueError("Keine Depot-Kopfzeile ('Datum der Erstellung') gefunden.")
+        raise ValueError(tr("Keine Depot-Kopfzeile ('Datum der Erstellung') gefunden."))
     idx = {n.strip(): j for j, n in enumerate(zeilen[kopf])}
 
     def feld(z, name):
@@ -882,11 +958,11 @@ def import_depot(inhalt, dateiname=""):
         pos.append((feld(z, "Depotnummer"), feld(z, "Wertpapierbezeichnung"), feld(z, "WKN"), isin, einstieg, kurs,
                     stueck, gewinn, zahl(feld(z, "Relativer Gewinn")), feld(z, "Assetklasse") or "Sonstige", wert, einstand))
     if not pos:
-        raise ValueError("Keine Positionen gefunden (erwartet: ISIN, Stückzahl, Bewertungskurs).")
+        raise ValueError(tr("Keine Positionen gefunden (erwartet: ISIN, Stückzahl, Bewertungskurs)."))
     datum = datum or datum_flex(dateiname) or date.today().isoformat()
     konto = db().execute(f"SELECT id FROM konten k WHERE typ='depot' AND {kin()} ORDER BY id LIMIT 1").fetchone()
     if not konto:
-        raise ValueError("Dir ist kein Depot-Konto zugeordnet (Konto unter Import anlegen oder bei Personen zuordnen).")
+        raise ValueError(tr("Dir ist kein Depot-Konto zugeordnet (Konto unter Import anlegen oder bei Personen zuordnen)."))
     konto = konto["id"]
     db().execute("DELETE FROM depot_positionen WHERE datum=? AND konto_id=?", (datum, konto))
     db().executemany("""INSERT OR REPLACE INTO depot_positionen(datum, depotnummer, name, wkn, isin, einstieg, kurs, stueck,
@@ -898,10 +974,9 @@ def import_depot(inhalt, dateiname=""):
         VALUES (?,?,?,?,?,?,?,?,?,?)""", (datetime.now().strftime("%Y-%m-%d %H:%M"), konto, dateiname, "depot", len(pos), datum, datum,
                                           datum, summe, g.person["name"] if g.get("person") else None))
     db().commit()
-    msg = f"Depot-Stand {datum[8:]}.{datum[5:7]}.{datum[:4]}: {len(pos)} Positionen, Gesamtwert {eur(summe)}"
+    msg = tr("Depot-Stand {d}: {n} Positionen, Gesamtwert {w}", d=f"{datum[8:]}.{datum[5:7]}.{datum[:4]}", n=len(pos), w=eur(summe))
     if abweichend:
-        msg += (f". Hinweis: Bei {abweichend} Position(en) passt Stückzahl × Kurs nicht zum angegebenen absoluten Gewinn "
-                "– bitte Gesamtwert gegen dein Depot prüfen.")
+        msg += ". " + tr("Hinweis: Bei {n} Position(en) passt Stückzahl × Kurs nicht zum angegebenen absoluten Gewinn – bitte Gesamtwert gegen dein Depot prüfen.", n=abweichend)
     return msg
 
 
@@ -910,11 +985,10 @@ def depot_pdf_text(roh):
     import shutil, subprocess
     exe = shutil.which("pdftotext")
     if not exe:
-        raise ValueError("Für PDF-Import fehlt das Programm „pdftotext“. Im Add-on bitte einmalig neu bauen "
-                         "(Dockerfile mit poppler-utils, siehe LIESMICH) – oder weiter die CSV-Datei verwenden.")
+        raise ValueError(tr("Für PDF-Import fehlt das Programm „pdftotext“. Im Add-on bitte einmalig neu bauen (Dockerfile mit poppler-utils, siehe LIESMICH) – oder weiter die CSV-Datei verwenden."))
     r = subprocess.run([exe, "-layout", "-", "-"], input=roh, capture_output=True, timeout=60)
     if r.returncode != 0:
-        raise ValueError("Das PDF konnte nicht gelesen werden.")
+        raise ValueError(tr("Das PDF konnte nicht gelesen werden."))
     return r.stdout.decode("utf-8", "replace")
 
 
@@ -987,11 +1061,11 @@ def parse_depot_pdf(text):
 def import_depot_pdf(roh, dateiname=""):
     datum, depotnr, pos = parse_depot_pdf(depot_pdf_text(roh))
     if not pos:
-        raise ValueError("Keine Positionen im PDF gefunden (erwartet werden Zeilen mit „Stück“, ISIN und Kurswert).")
+        raise ValueError(tr("Keine Positionen im PDF gefunden (erwartet werden Zeilen mit „Stück“, ISIN und Kurswert)."))
     datum = datum or datum_flex(dateiname) or date.today().isoformat()
     konto = db().execute(f"SELECT id FROM konten k WHERE typ='depot' AND {kin()} ORDER BY id LIMIT 1").fetchone()
     if not konto:
-        raise ValueError("Dir ist kein Depot-Konto zugeordnet (Konto unter Import anlegen oder bei Personen zuordnen).")
+        raise ValueError(tr("Dir ist kein Depot-Konto zugeordnet (Konto unter Import anlegen oder bei Personen zuordnen)."))
     konto = konto["id"]
     alt = {r["isin"]: r for r in db().execute("SELECT * FROM depot_positionen WHERE datum=? AND konto_id=?", (datum, konto))}
     db().execute("DELETE FROM depot_positionen WHERE datum=? AND konto_id=?", (datum, konto))
@@ -1012,8 +1086,8 @@ def import_depot_pdf(roh, dateiname=""):
         VALUES (?,?,?,?,?,?,?,?,?,?)""", (datetime.now().strftime("%Y-%m-%d %H:%M"), konto, dateiname, "depot", len(pos), datum, datum,
                                           datum, summe, g.person["name"] if g.get("person") else None))
     db().commit()
-    return (f"Depot-Stand {datum[8:]}.{datum[5:7]}.{datum[:4]} aus PDF: {len(pos)} Positionen, Gesamtwert {eur(summe)} "
-            "– bitte Positionen und Gesamtwert gegen den Auszug prüfen.")
+    return tr("Depot-Stand {d} aus PDF: {n} Positionen, Gesamtwert {w} – bitte Positionen und Gesamtwert gegen den Auszug prüfen.",
+              d=f"{datum[8:]}.{datum[5:7]}.{datum[:4]}", n=len(pos), w=eur(summe))
 
 
 # Auswertungen ------------------------------------------------------------
@@ -1022,7 +1096,7 @@ MONATE = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt",
 
 def monat_label(m):
     y, mm = m.split("-")
-    return f"{MONATE[int(mm) - 1]} {y[2:]}"
+    return f"{tr(MONATE[int(mm) - 1])} {y[2:]}"
 
 
 def naechster_monat(m):
@@ -1068,13 +1142,13 @@ def perioden(modus, rows):
                 label = f"{lang_datum(st)} – {lang_datum(ende)}"
                 res.append({"start": st, "end": ende, "offen": offen, "teil": teil_erste and i == 0,
                             "kurz": f"{st[8:]}.{st[5:7]}.",
-                            "label": label + (" · läuft" if offen else "") + (" · unvollständig" if teil_erste and i == 0 else "")})
+                            "label": label + (" · " + tr("läuft") if offen else "") + (" · " + tr("unvollständig") if teil_erste and i == 0 else "")})
             return "gehalt", res
         modus = "monat"
     m = erste[:7]
     while m <= letzte[:7]:
         res.append({"start": f"{m}-01", "end": monatsende(m), "offen": m == letzte[:7], "teil": False,
-                    "kurz": monat_label(m), "label": monat_label(m) + (" · läuft" if m == letzte[:7] else "")})
+                    "kurz": monat_label(m), "label": monat_label(m) + (" · " + tr("läuft") if m == letzte[:7] else "")})
         m = naechster_monat(m)
     return "monat", res
 
@@ -1153,7 +1227,7 @@ def sparen_detail(von, bis):
     zurueck = sum(r["betrag"] for r in rows if r["betrag"] > 0)
     je = {}
     for r in rows:
-        e = je.setdefault(r["topf_id"], {"name": r["topf"] or "ohne Topf", "id": r["topf_id"], "wert": 0.0})
+        e = je.setdefault(r["topf_id"], {"name": r["topf"] or tr("ohne Topf"), "id": r["topf_id"], "wert": 0.0})
         e["wert"] += -r["betrag"]
     return {"rows": rows, "ein": ein, "zurueck": zurueck, "netto": ein - zurueck,
             "je_topf": sorted(je.values(), key=lambda x: -x["wert"])}
@@ -1179,11 +1253,11 @@ def sankey_daten(einnahmen, gehalt, kat, sparen, je_topf, rest, von, bis, umb=0.
         ziele.append(("Bleibt auf dem Konto", rest, "var(--muted)", None))
     nodes, links = [], []
     for i, (n, v, f, h) in enumerate(quellen):
-        nodes.append({"id": f"q{i}", "name": n, "col": 0, "farbe": f, "href": h})
+        nodes.append({"id": f"q{i}", "name": tr(n), "col": 0, "farbe": f, "href": h})
         links.append({"s": f"q{i}", "t": "hub", "wert": round(v, 2), "farbe": f})
-    nodes.append({"id": "hub", "name": "Verfügbar", "col": 1, "farbe": "var(--muted)", "href": None})
+    nodes.append({"id": "hub", "name": tr("Verfügbar"), "col": 1, "farbe": "var(--muted)", "href": None})
     for i, (n, v, f, h) in enumerate(ziele):
-        nodes.append({"id": f"z{i}", "name": n, "col": 2, "farbe": f, "href": h})
+        nodes.append({"id": f"z{i}", "name": tr(n), "col": 2, "farbe": f, "href": h})
         links.append({"s": "hub", "t": f"z{i}", "wert": round(v, 2), "farbe": f})
         if n == "Sparen":
             split = [e for e in je_topf if abs(e["wert"]) > eps]
@@ -1229,7 +1303,7 @@ def dashboard():
         WHERE k.typ='giro' AND b.kategorie='Unkategorisiert' AND """ + kein()).fetchone()["c"]
     sparquote = (d["sparen"] / d["einnahmen"] * 100) if d["einnahmen"] > 0 else 0
     daten = {
-        "donut": [{"label": k, "wert": round(v, 2),
+        "donut": [{"label": tr(k), "wert": round(v, 2),
                    "href": url_for("buchungen", kategorie=k, von=cur["start"], bis=cur["end"])} for k, v in donut],
         "verlauf": {
             "labels": [p["kurz"] for p in verlauf],
@@ -1238,7 +1312,7 @@ def dashboard():
             "sparen": [round(stats[p["start"]]["sparen"], 2) for p in verlauf],
         },
         "fokus": {"labels": [p["kurz"] for p in verlauf],
-                  "serien": [{"name": f["name"], "werte": [round(w, 2) for w in f["werte"]]} for f in fokus]},
+                  "serien": [{"name": tr(f["name"]), "werte": [round(w, 2) for w in f["werte"]]} for f in fokus]},
     }
     rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
     sp = sparen_detail(cur["start"], cur["end"])
@@ -1298,12 +1372,12 @@ def analyse_zeitraum():
     lang = z == "gesamt" and modus == "gehalt"        # mehrere Jahre: Datum mit Jahr beschriften
     labels = [lang_datum(p["start"]) if lang else p["kurz"] for p in pers]
     daten = {
-        "donut": [{"label": k, "wert": round(v, 2), "href": url_for("buchungen", kategorie=k, von=von, bis=bis)} for k, v in donut],
+        "donut": [{"label": tr(k), "wert": round(v, 2), "href": url_for("buchungen", kategorie=k, von=von, bis=bis)} for k, v in donut],
         "verlauf": {"labels": labels,
                     "einnahmen": [round(stats[p["start"]]["einnahmen"], 2) for p in pers],
                     "ausgaben": [round(stats[p["start"]]["ausgaben"], 2) for p in pers],
                     "sparen": [round(stats[p["start"]]["sparen"], 2) for p in pers]},
-        "fokus": {"labels": labels, "serien": [{"name": k, "werte": [round(stats[p["start"]]["kat"].get(k, 0.0), 2) for p in pers]} for k in FOKUS]},
+        "fokus": {"labels": labels, "serien": [{"name": tr(k), "werte": [round(stats[p["start"]]["kat"].get(k, 0.0), 2) for p in pers]} for k in FOKUS]},
     }
     rest = summe["einnahmen"] - summe["ausgaben"] - summe["sparen"] - summe["umb"]
     sp = sparen_detail(von, bis)
@@ -1378,7 +1452,7 @@ def analyse_monat():
     rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
     sp = sparen_detail(von, cur["end"])
     donut = sorted([(k, v) for k, v in d["kat"].items() if v > 0], key=lambda x: -x[1])
-    daten = {"donut": [{"label": k, "wert": round(v, 2), "href": url_for("buchungen", kategorie=k, von=von, bis=cur["end"])} for k, v in donut],
+    daten = {"donut": [{"label": tr(k), "wert": round(v, 2), "href": url_for("buchungen", kategorie=k, von=von, bis=cur["end"])} for k, v in donut],
              "sankey": sankey_daten(d["einnahmen"], d["gehalt"], d["kat"], d["sparen"], sp["je_topf"], rest, von, cur["end"], d["umb"])}
     kats = sorted([(k, v) for k, v in d["kat"].items() if abs(v) > 0.004], key=lambda x: -x[1])
     anteil_basis = d["ausgaben"]
@@ -1441,7 +1515,7 @@ def buchungen():
     # Buchungen an ein eigenes Konto: Kategorie kommt aus der Kontoeinstellung (Import → Konten), nicht aus Regeln
     ziele = iban_ziele()
     knamen = {r["id"]: r["name"] for r in db().execute("SELECT id, name FROM konten")}
-    rows = [dict(r, via=(f"{knamen.get(ziele[iban_norm(r['iban'])][0], '?')}: {MODUS_KAT[ziele[iban_norm(r['iban'])][1]]}"
+    rows = [dict(r, via=(f"{knamen.get(ziele[iban_norm(r['iban'])][0], '?')}: {tr(MODUS_KAT[ziele[iban_norm(r['iban'])][1]])}"
                          if not r["manuell"] and r["iban"] and iban_norm(r["iban"]) in ziele and ziele[iban_norm(r["iban"])][0] != r["konto_id"] else None))
             for r in rows]
     alle_monate = [r["m"] for r in db().execute(
@@ -1491,20 +1565,20 @@ def buchung_teilen(bid):
     if not b:
         abort(404)
     if b["teil_von"] or b["betrag_orig"] is not None:
-        flash("Diese Buchung ist schon aufgeteilt – erst die Aufteilung aufheben.")
+        flash(tr("Diese Buchung ist schon aufgeteilt – erst die Aufteilung aufheben."))
         return redirect(request.referrer or url_for("buchungen"))
     betraege = [zahl(x) for x in request.form.getlist("betrag")]
     kats = request.form.getlist("kategorie")
     teile = [(round(bt, 2), k) for bt, k in zip(betraege, kats) if bt]
     gesamt = round(abs(b["betrag"]), 2)
     if len(teile) < 2 or any(bt <= 0 or k not in ALLE_KATEGORIEN for bt, k in teile):
-        flash("Bitte mindestens zwei Teile mit Betrag und Kategorie angeben.")
+        flash(tr("Bitte mindestens zwei Teile mit Betrag und Kategorie angeben."))
     elif abs(sum(bt for bt, _ in teile) - gesamt) > 0.005:
-        flash(f"Die Teile ergeben {eur(sum(bt for bt, _ in teile))}, die Buchung hat aber {eur(gesamt)}.")
+        flash(tr("Die Teile ergeben {a}, die Buchung hat aber {b}.", a=eur(sum(bt for bt, _ in teile)), b=eur(gesamt)))
     else:
         buchung_teilen_ausfuehren(b, teile)
         db().commit()
-        flash(f"Buchung vom {lang_datum(b['datum'])} in {len(teile)} Teile aufgeteilt.")
+        flash(tr("Buchung vom {d} in {n} Teile aufgeteilt.", d=lang_datum(b["datum"]), n=len(teile)))
     return redirect(request.referrer or url_for("buchungen"))
 
 
@@ -1514,7 +1588,7 @@ def buchungen_mehrfach():
     ids = [int(x) for x in request.form.getlist("ids") if x.isdigit()]
     aktion = request.form.get("aktion", "")
     if not ids:
-        flash("Keine Buchungen ausgewählt.")
+        flash(tr("Keine Buchungen ausgewählt."))
         return redirect(request.referrer or url_for("buchungen"))
     zeilen = db().execute(f"SELECT * FROM buchungen b WHERE b.id IN ({','.join('?' * len(ids))}) AND {kin('b.konto_id')}", ids).fetchall()
     if aktion == "kategorie":
@@ -1523,23 +1597,23 @@ def buchungen_mehrfach():
             abort(400)
         for b in zeilen:
             db().execute("UPDATE buchungen SET kategorie=?, manuell=1 WHERE id=?", (kat, b["id"]))
-        flash(f"{len(zeilen)} Buchung(en) auf „{kat}“ gesetzt.")
+        flash(tr("{n} Buchung(en) auf „{k}“ gesetzt.", n=len(zeilen), k=tr(kat)))
     elif aktion == "steuer":
         art = request.form.get("art", "")
         if art and art not in STEUER_ARTEN:
             abort(400)
         for b in zeilen:
             db().execute("UPDATE buchungen SET steuer=?, steuer_manuell=1 WHERE id=?", (art or None, b["id"]))
-        flash(f"Steuer-Art bei {len(zeilen)} Buchung(en) {'gesetzt' if art else 'entfernt'}.")
+        flash(tr("Steuer-Art bei {n} Buchung(en) gesetzt.", n=len(zeilen)) if art else tr("Steuer-Art bei {n} Buchung(en) entfernt.", n=len(zeilen)))
     elif aktion == "teilen":
         roh = request.form.getlist("betrag")
         kats = request.form.getlist("kategorie")
         if len(kats) < 2 or len(roh) != len(kats) or any(k not in ALLE_KATEGORIEN for k in kats):
-            flash("Bitte mindestens zwei Teile mit Kategorie angeben.")
+            flash(tr("Bitte mindestens zwei Teile mit Kategorie angeben."))
             return redirect(request.referrer or url_for("buchungen"))
         fest = [zahl(x) for x in roh[:-1]]
         if any(not x or x <= 0 for x in fest):
-            flash("Alle Teile außer dem letzten brauchen einen Betrag (der letzte bekommt den Rest).")
+            flash(tr("Alle Teile außer dem letzten brauchen einen Betrag (der letzte bekommt den Rest)."))
             return redirect(request.referrer or url_for("buchungen"))
         ok, uebersprungen = 0, 0
         for b in zeilen:
@@ -1550,7 +1624,7 @@ def buchungen_mehrfach():
                 continue
             buchung_teilen_ausfuehren(b, [(x, k) for x, k in zip(fest, kats)] + [(rest, kats[-1])])
             ok += 1
-        flash(f"{ok} Buchung(en) aufgeteilt." + (f" {uebersprungen} übersprungen (schon aufgeteilt oder Betrag zu klein)." if uebersprungen else ""))
+        flash(tr("{n} Buchung(en) aufgeteilt.", n=ok) + (" " + tr("{n} übersprungen (schon aufgeteilt oder Betrag zu klein).", n=uebersprungen) if uebersprungen else ""))
     else:
         abort(400)
     db().commit()
@@ -1569,7 +1643,7 @@ def buchung_teilen_aufheben(bid):
         db().execute("UPDATE buchungen SET betrag=betrag_orig, betrag_orig=NULL, manuell=0 WHERE id=?", (pid,))
         db().commit()
         neu_zuordnen()
-        flash("Aufteilung aufgehoben.")
+        flash(tr("Aufteilung aufgehoben."))
     return redirect(request.referrer or url_for("buchungen"))
 
 
@@ -1826,10 +1900,10 @@ def fix_ausblenden():
     key, name = request.form.get("key", "").strip(), request.form.get("name", "").strip()[:60]
     if request.form.get("wieder"):
         db().execute("DELETE FROM fix_ausblenden WHERE schluessel=?", (key,))
-        flash("Wieder als Fixkosten zugelassen.")
+        flash(tr("Wieder als Fixkosten zugelassen."))
     elif key:
         db().execute("INSERT OR REPLACE INTO fix_ausblenden(schluessel, name) VALUES (?,?)", (key, name or key))
-        flash(f"„{name or key}“ zählt nicht mehr als Fixkosten.")
+        flash(tr("„{n}“ zählt nicht mehr als Fixkosten.", n=name or key))
     db().commit()
     return redirect(url_for("fixkosten"))
 
@@ -1888,9 +1962,9 @@ def steuer_csv():
     jahr = request.args.get("jahr", str(date.today().year - 1))
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["Art", "Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Notiz"])
+    w.writerow([tr(x) for x in ("Art", "Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Notiz")])
     for r in steuer_zeilen(jahr):
-        w.writerow([r["steuer"], r["datum"], r["konto"], r["gegenpartei"], r["zweck"], f"{-r['betrag']:.2f}".replace(".", ","), r["steuer_notiz"] or ""])
+        w.writerow([tr(r["steuer"]), r["datum"], r["konto"], r["gegenpartei"], r["zweck"], f"{-r['betrag']:.2f}".replace(".", ","), r["steuer_notiz"] or ""])
     return Response("\ufeff" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=steuer_{jahr}.csv"})
 
@@ -2064,14 +2138,14 @@ def ausgleich_einstellungen():
     a, b = request.form.get("a", ""), request.form.get("b", "")
     ids = {str(r[0]) for r in db().execute("SELECT id FROM personen")}
     if a not in ids or b not in ids or a == b:
-        flash("Bitte zwei verschiedene Personen wählen.")
+        flash(tr("Bitte zwei verschiedene Personen wählen."))
         return redirect(url_for("ausgleich"))
     try:
         faktor = float(request.form.get("faktor", "").replace(",", "."))
     except ValueError:
         faktor = -1
     if not 0 <= faktor <= 100:
-        flash("Der Anteil muss zwischen 0 und 100 % liegen.")
+        flash(tr("Der Anteil muss zwischen 0 und 100 % liegen."))
         return redirect(url_for("ausgleich"))
     kats = [k for k in request.form.getlist("kats") if k in ALLE_KATEGORIEN and k != FUER_ANDEREN and k not in AUSGLEICH_NIE]
     einst_setzen("ausgleich_a", a)
@@ -2084,7 +2158,7 @@ def ausgleich_einstellungen():
     if re.fullmatch(r"\d{4}-\d{2}", start):
         einst_setzen("ausgleich_start", start)
     db().commit()
-    flash("Ausgleich gespeichert.")
+    flash(tr("Ausgleich gespeichert."))
     return redirect(url_for("ausgleich"))
 
 
@@ -2103,7 +2177,7 @@ def ausgleich_faktor():
     conf, m = ausgleich_pruefen()
     z = db().execute("SELECT status FROM ausgleiche WHERE monat=?", (m,)).fetchone()
     if z and z["status"] == "bezahlt":
-        flash("Der Monat ist bereits als bezahlt eingefroren – erst wieder öffnen.")
+        flash(tr("Der Monat ist bereits als bezahlt eingefroren – erst wieder öffnen."))
         return redirect(url_for("ausgleich", m=m))
     roh = request.form.get("faktor", "").strip().replace(",", ".")
     val = None
@@ -2113,7 +2187,7 @@ def ausgleich_faktor():
         except ValueError:
             val = -1
         if not 0 <= val <= 100:
-            flash("Der Anteil muss zwischen 0 und 100 % liegen.")
+            flash(tr("Der Anteil muss zwischen 0 und 100 % liegen."))
             return redirect(url_for("ausgleich", m=m))
     db().execute("INSERT INTO ausgleiche(monat, faktor) VALUES (?,?) ON CONFLICT(monat) DO UPDATE SET faktor=excluded.faktor", (m, val))
     db().commit()
@@ -2127,17 +2201,17 @@ def ausgleich_status():
     z = db().execute("SELECT * FROM ausgleiche WHERE monat=?", (m,)).fetchone()
     if aktion == "bezahlt":
         if m >= date.today().strftime("%Y-%m"):
-            flash("Der Monat läuft noch – abrechnen kannst du ihn ab dem 1. des Folgemonats.")
+            flash(tr("Der Monat läuft noch – abrechnen kannst du ihn ab dem 1. des Folgemonats."))
             return redirect(url_for("ausgleich", m=m))
         erg = ausgleich_rechnen(conf, m, z["faktor"] if z and z["faktor"] is not None else conf["faktor"])
         db().execute("""INSERT INTO ausgleiche(monat, faktor, status, betrag, von_id, an_id, bezahlt_am, snapshot) VALUES (?,?,?,?,?,?,?,?)
             ON CONFLICT(monat) DO UPDATE SET faktor=excluded.faktor, status=excluded.status, betrag=excluded.betrag, von_id=excluded.von_id,
             an_id=excluded.an_id, bezahlt_am=excluded.bezahlt_am, snapshot=excluded.snapshot""",
                      (m, erg["faktor"], "bezahlt", erg["betrag"], erg["von_id"], erg["an_id"], date.today().isoformat(), json.dumps(erg)))
-        flash(f"Ausgleich {monat_label(m)} als bezahlt eingefroren.")
+        flash(tr("Ausgleich {m} als bezahlt eingefroren.", m=monat_label(m)))
     elif aktion == "offen":
         db().execute("UPDATE ausgleiche SET status='offen', snapshot=NULL, betrag=NULL, bezahlt_am=NULL WHERE monat=?", (m,))
-        flash(f"Ausgleich {monat_label(m)} wieder geöffnet (wird live berechnet).")
+        flash(tr("Ausgleich {m} wieder geöffnet (wird live berechnet).", m=monat_label(m)))
     db().commit()
     return redirect(url_for("ausgleich", m=m))
 
@@ -2422,16 +2496,16 @@ def haus_anteile():
         for p in db().execute("SELECT id FROM personen"):
             e, dl = zahl_oder_none(f.get(f"e_{p['id']}")) or 0.0, zahl_oder_none(f.get(f"d_{p['id']}")) or 0.0
             if not (0 <= e <= 100 and 0 <= dl <= 100):
-                raise ValueError("Anteile müssen zwischen 0 und 100 % liegen.")
+                raise ValueError(tr("Anteile müssen zwischen 0 und 100 % liegen."))
             werte.append((p["id"], e, dl))
         wert = f.get("wert", "").strip()
         if wert and (zahl(wert) is None or zahl(wert) < 0):
-            raise ValueError("Bitte einen gültigen Immobilienwert eingeben.")
+            raise ValueError(tr("Bitte einen gültigen Immobilienwert eingeben."))
         for w in werte:
             db().execute("INSERT OR REPLACE INTO haus_anteile(person_id, eigentum, darlehen) VALUES (?,?,?)", w)
         einst_setzen("haus_wert", wert)
         db().commit()
-        flash("Anteile gespeichert.")
+        flash(tr("Anteile gespeichert."))
     except ValueError as e:
         db().rollback()
         flash(str(e))
@@ -2445,8 +2519,8 @@ def haus_aus_konto():
     if kid not in [k["id"] for k in haus_konten()]:
         abort(404)
     name = darlehen_aus_konto(kid)
-    flash(f"Darlehen „{name}“ aus den Buchungen angelegt. Bitte Sollzins und Zinsbindung ergänzen und die Werte prüfen." if name
-          else "Aus diesem Konto lässt sich noch kein Darlehen ableiten (Buchungen und Kontostand importieren).")
+    flash(tr("Darlehen „{n}“ aus den Buchungen angelegt. Bitte Sollzins und Zinsbindung ergänzen und die Werte prüfen.", n=name) if name
+          else tr("Aus diesem Konto lässt sich noch kein Darlehen ableiten (Buchungen und Kontostand importieren)."))
     return redirect(url_for("haus") + "#darlehen")
 
 
@@ -2461,7 +2535,7 @@ def haus_darlehen():
             for t in ("darlehen_sonder", "darlehen_staende"):
                 db().execute(f"DELETE FROM {t} WHERE darlehen_id=?", (did,))
             db().execute("DELETE FROM darlehen WHERE id=?", (did,))
-            flash("Darlehen gelöscht.")
+            flash(tr("Darlehen gelöscht."))
         elif aktion in ("anlegen", "aendern"):
             name = f.get("name", "").strip()
             betrag, zins = zahl_oder_none(f.get("betrag")), zahl_oder_none(f.get("zins"))
@@ -2473,20 +2547,20 @@ def haus_darlehen():
                 date.fromisoformat(zb)
             folge = zahl_oder_none(f.get("folgezins"))
             if not name or not betrag or betrag <= 0 or zins is None or not 0 <= zins <= 25:
-                raise ValueError("Bitte Name, Darlehensbetrag und Sollzins (0–25 %) angeben.")
+                raise ValueError(tr("Bitte Name, Darlehensbetrag und Sollzins (0–25 %) angeben."))
             if not rate and tilg is not None:
                 rate = betrag * (zins + tilg) / 1200      # Rate aus anfänglicher Tilgung (Annuität)
             if not rate or rate <= 0:
-                raise ValueError("Bitte die monatliche Rate oder die anfängliche Tilgung in % angeben.")
+                raise ValueError(tr("Bitte die monatliche Rate oder die anfängliche Tilgung in % angeben."))
             if rate <= betrag * zins / 1200:
-                raise ValueError("Die Rate deckt nicht einmal die Zinsen – das Darlehen würde nie getilgt.")
+                raise ValueError(tr("Die Rate deckt nicht einmal die Zinsen – das Darlehen würde nie getilgt."))
             kid = f.get("konto", "")
             kid = int(kid) if kid.isdigit() and int(kid) in [k["id"] for k in haus_konten() if k["typ"] == "darlehen"] else None
             sm_ = zahl_oder_none(f.get("sonder_monatlich"))
             werte = (name, betrag, zins, round(rate, 2), start, zb, folge, f.get("notiz", "").strip()[:200] or None, kid, sm_)
             if aktion == "anlegen":
                 neu_id = db().execute("INSERT INTO darlehen(name, betrag, zins, rate, start, zinsbindung_bis, folgezins, notiz, konto_id, sonder_monatlich) VALUES (?,?,?,?,?,?,?,?,?,?)", werte).lastrowid
-                flash(f"Darlehen „{name}“ angelegt.")
+                flash(tr("Darlehen „{n}“ angelegt.", n=name))
                 if kid:
                     r_ = db().execute("SELECT datum, saldo FROM salden WHERE konto_id=? ORDER BY datum DESC LIMIT 1", (kid,)).fetchone()
                     if r_:
@@ -2494,7 +2568,7 @@ def haus_darlehen():
             else:
                 db().execute("""UPDATE darlehen SET name=?, betrag=?, zins=?, rate=?, start=?, zinsbindung_bis=?, folgezins=?, notiz=?, konto_id=?, sonder_monatlich=? WHERE id=?""",
                              werte + (int(f["id"]),))
-                flash("Darlehen gespeichert.")
+                flash(tr("Darlehen gespeichert."))
             if kid:   # bereits importierter Kontostand des Darlehenskontos gilt gleich als aktueller Restschuld-Stand
                 r_ = db().execute("SELECT datum, saldo FROM salden WHERE konto_id=? ORDER BY datum DESC LIMIT 1", (kid,)).fetchone()
                 if r_:
@@ -2502,7 +2576,7 @@ def haus_darlehen():
         db().commit()
     except ValueError as e:
         db().rollback()
-        flash(str(e) if str(e) and not str(e).startswith("Invalid isoformat") else "Bitte gültige Daten eingeben (Datum, Zahlen).")
+        flash(str(e) if str(e) and not str(e).startswith("Invalid isoformat") else tr("Bitte gültige Daten eingeben (Datum, Zahlen)."))
     return redirect(url_for("haus") + "#darlehen")
 
 
@@ -2518,7 +2592,7 @@ def haus_sonder():
             betrag = zahl(f.get("betrag", ""))
             date.fromisoformat(f.get("datum", ""))
             if not betrag or betrag <= 0:
-                raise ValueError("Bitte einen Betrag eingeben.")
+                raise ValueError(tr("Bitte einen Betrag eingeben."))
             db().execute("INSERT INTO darlehen_sonder(darlehen_id, datum, betrag, notiz) VALUES (?,?,?,?)",
                          (int(f["darlehen"]), f["datum"], betrag, f.get("notiz", "").strip()[:200] or None))
         elif aktion == "nein":
@@ -2537,7 +2611,7 @@ def haus_sonder():
         db().commit()
     except ValueError:
         db().rollback()
-        flash("Bitte Datum und Betrag prüfen.")
+        flash(tr("Bitte Datum und Betrag prüfen."))
     return redirect(url_for("haus") + "#darlehen")
 
 
@@ -2557,7 +2631,7 @@ def haus_stand():
         db().commit()
     except ValueError:
         db().rollback()
-        flash("Bitte Datum und Restschuld prüfen.")
+        flash(tr("Bitte Datum und Restschuld prüfen."))
     return redirect(url_for("haus") + "#darlehen")
 
 
@@ -2583,10 +2657,10 @@ def notgroschen_ausgaben():
     v = zahl(request.form.get("betrag", ""))
     if request.form.get("zurueck") or not v:
         einst_setzen("notg_ausgaben", "")
-        flash("Notgroschen rechnet wieder mit den Ausgaben aus den Buchungen.")
+        flash(tr("Notgroschen rechnet wieder mit den Ausgaben aus den Buchungen."))
     elif v > 0:
         einst_setzen("notg_ausgaben", str(v))
-        flash("Eigene monatliche Ausgaben für den Notgroschen gespeichert.")
+        flash(tr("Eigene monatliche Ausgaben für den Notgroschen gespeichert."))
     db().commit()
     return redirect(url_for("vermoegen"))
 
@@ -2603,9 +2677,9 @@ def vermoegen():
             db().execute("INSERT OR REPLACE INTO salden(konto_id, datum, saldo) VALUES (?,?,?)",
                          (int(request.form["konto"]), request.form["datum"], sal))
             db().commit()
-            flash("Stand gespeichert.")
+            flash(tr("Stand gespeichert."))
         except ValueError:
-            flash("Bitte einen gültigen Betrag eingeben (z. B. 12.345,67).")
+            flash(tr("Bitte einen gültigen Betrag eingeben (z. B. 12.345,67)."))
         return redirect(url_for("vermoegen"))
     konten = db().execute(f"SELECT * FROM konten k WHERE {kein()} ORDER BY id").fetchall()
     reihen, aktuell = defaultdict(list), []
@@ -2719,29 +2793,29 @@ def toepfe_seite():
                 db().execute("INSERT INTO toepfe(name, konto_id, ziel, start, notgroschen, angelegt) VALUES (?,?,?,?,?,?)",
                              (f["name"].strip(), int(f["konto"]), zahl(f.get("ziel")), zahl(f.get("start")) or 0,
                               1 if f.get("notgroschen") else 0, date.today().isoformat()))
-                flash("Spartopf angelegt.")
+                flash(tr("Spartopf angelegt."))
             elif aktion == "aendern":
                 db().execute("UPDATE toepfe SET name=?, konto_id=?, ziel=?, start=?, notgroschen=? WHERE id=?",
                              (f["name"].strip(), int(f["konto"]), zahl(f.get("ziel")), zahl(f.get("start")) or 0,
                               1 if f.get("notgroschen") else 0, int(f["id"])))
-                flash("Gespeichert.")
+                flash(tr("Gespeichert."))
             elif aktion == "loeschen":
                 tid = int(f["id"])
                 db().execute("UPDATE buchungen SET topf_id=NULL, topf_manuell=0 WHERE topf_id=?", (tid,))
                 db().execute("UPDATE regeln SET topf_id=NULL WHERE topf_id=?", (tid,))
                 db().execute("DELETE FROM topf_bewegungen WHERE topf_id=?", (tid,))
                 db().execute("DELETE FROM toepfe WHERE id=?", (tid,))
-                flash("Spartopf gelöscht. Zugeordnete Buchungen bleiben erhalten.")
+                flash(tr("Spartopf gelöscht. Zugeordnete Buchungen bleiben erhalten."))
             elif aktion == "bewegung":
                 betrag = zahl(f["betrag"])
                 if betrag is None:
-                    raise ValueError("Bitte einen Betrag eingeben.")
+                    raise ValueError(tr("Bitte einen Betrag eingeben."))
                 db().execute("INSERT INTO topf_bewegungen(topf_id, datum, betrag, notiz) VALUES (?,?,?,?)",
                              (int(f["id"]), f["datum"], betrag, f.get("notiz", "").strip()))
-                flash("Bewegung gespeichert.")
+                flash(tr("Bewegung gespeichert."))
             db().commit()
         except sqlite3.IntegrityError:
-            flash("Dieser Name ist schon vergeben.")
+            flash(tr("Dieser Name ist schon vergeben."))
         except ValueError as e:
             flash(str(e))
         return redirect(url_for("toepfe_seite"))
@@ -2809,14 +2883,14 @@ def bargeld():
                     if betrag is None:
                         betrag = abs(giro["betrag"])
                 if betrag is None or abs(betrag) < 0.005:
-                    raise ValueError("Bitte einen Betrag eingeben.")
+                    raise ValueError(tr("Bitte einen Betrag eingeben."))
                 betrag = abs(betrag) * (1 if art == "zu" else -1)
                 kat = f.get("kategorie") or ("Umbuchung" if art == "zu" else "Sonstiges")
                 if giro:
                     kat = "Umbuchung"
                 if kat not in ALLE_KATEGORIEN:
-                    raise ValueError("Unbekannte Kategorie.")
-                text = (f.get("text") or "").strip() or (f"Abhebung: {giro['gegenpartei'] or giro['zweck'] or ''}".strip() if giro else ("Zubuchung" if art == "zu" else "Barzahlung"))
+                    raise ValueError(tr("Unbekannte Kategorie."))
+                text = (f.get("text") or "").strip() or (f"{tr('Abhebung')}: {giro['gegenpartei'] or giro['zweck'] or ''}".strip() if giro else ("Zubuchung" if art == "zu" else "Barzahlung"))
                 k = bargeld_konto(anlegen=True)
                 h = hashlib.sha256(f"bargeld|{k['id']}|{datetime.now().isoformat()}|{text}|{betrag}|{os.urandom(8).hex()}".encode()).hexdigest()
                 db().execute("""INSERT INTO buchungen(konto_id, datum, gegenpartei, zweck, betrag, hash, kategorie, manuell, verknuepft)
@@ -2825,7 +2899,7 @@ def bargeld():
                     db().execute("UPDATE buchungen SET kategorie='Umbuchung', manuell=1 WHERE id=?", (giro["id"],))
                 bargeld_anker(k["id"])
                 db().commit()
-                flash(("Zugebucht" if art == "zu" else "Abgebucht") + f": {eur(abs(betrag))}" + (" – die Zahlung vom Girokonto zählt jetzt als Umbuchung." if giro else "."))
+                flash(tr("Zugebucht" if art == "zu" else "Abgebucht") + f": {eur(abs(betrag))}" + (" – " + tr("die Zahlung vom Girokonto zählt jetzt als Umbuchung.") if giro else "."))
             elif aktion == "loeschen":
                 k = bargeld_konto()
                 b = db().execute("SELECT * FROM buchungen WHERE id=? AND konto_id=?", (int(f["id"]), k["id"] if k else -1)).fetchone()
@@ -2838,9 +2912,9 @@ def bargeld():
                 db().commit()
                 if b["verknuepft"]:
                     neu_zuordnen()
-                flash("Buchung gelöscht.")
+                flash(tr("Buchung gelöscht."))
         except ValueError as e:
-            flash(str(e) or "Bitte Eingaben prüfen.")
+            flash(str(e) or tr("Bitte Eingaben prüfen."))
         return redirect(url_for("bargeld"))
     k = bargeld_konto()
     rows = db().execute("SELECT * FROM buchungen WHERE konto_id=? ORDER BY datum DESC, id DESC LIMIT 200", (k["id"],)).fetchall() if k else []
@@ -2875,18 +2949,37 @@ def login():
         schluessel = (request.remote_addr, name.lower())
         n, bis = _fehlversuche.get(schluessel, (0, 0))
         if n >= 5 and bis > datetime.now().timestamp():
-            fehler = "Zu viele Versuche. Bitte eine Minute warten."
+            fehler = tr("Zu viele Versuche. Bitte eine Minute warten.")
         else:
             p = db().execute("SELECT * FROM personen WHERE name=?", (name,)).fetchone()
             if p and check_password_hash(p["pw_hash"], request.form.get("passwort", "")):
                 _fehlversuche.pop(schluessel, None)
+                wahl = session.get("sprache")
                 session.clear()
                 session["pid"] = p["id"]
+                if wahl in SPRACHEN:      # auf der Anmeldeseite gewählte Sprache gilt ab jetzt für diese Person
+                    db().execute("UPDATE personen SET sprache=? WHERE id=?", (wahl, p["id"]))
+                    db().commit()
                 session.permanent = True
                 return redirect(weiter or url_for("dashboard"))
             _fehlversuche[schluessel] = (n + 1 if bis > datetime.now().timestamp() or n < 5 else 1, datetime.now().timestamp() + 60)
-            fehler = "Name oder Passwort stimmt nicht."
+            fehler = tr("Name oder Passwort stimmt nicht.")
     return render_template("login.html", fehler=fehler, weiter=weiter, namen=[], aktiv="")
+
+
+@app.route("/sprache", methods=["POST"])
+def sprache_setzen():
+    wahl = request.form.get("sprache")
+    if wahl in SPRACHEN:
+        session["sprache"] = wahl
+        session.permanent = True
+        if g.get("person"):
+            db().execute("UPDATE personen SET sprache=? WHERE id=?", (wahl, g.person["id"]))
+            db().commit()
+    weiter = request.form.get("weiter", "")
+    if not weiter.startswith("/") or weiter.startswith(("//", "/\\")):
+        weiter = url_for("dashboard")
+    return redirect(weiter)
 
 
 @app.route("/logout")
@@ -2902,13 +2995,13 @@ def profil():
     if request.method == "POST":
         f = request.form
         if not check_password_hash(g.person["pw_hash"], f.get("alt", "")):
-            flash("Das aktuelle Passwort stimmt nicht.")
+            flash(tr("Das aktuelle Passwort stimmt nicht."))
         elif len(f.get("neu", "")) < PW_MIN or f.get("neu") != f.get("neu2"):
-            flash(f"Das neue Passwort muss mindestens {PW_MIN} Zeichen haben und zweimal gleich eingegeben werden.")
+            flash(tr("Das neue Passwort muss mindestens {n} Zeichen haben und zweimal gleich eingegeben werden.", n=PW_MIN))
         else:
             db().execute("UPDATE personen SET pw_hash=? WHERE id=?", (pw_hash(f["neu"]), g.person["id"]))
             db().commit()
-            flash("Passwort geändert.")
+            flash(tr("Passwort geändert."))
         return redirect(url_for("profil"))
     konten = db().execute(f"SELECT name, typ FROM konten k WHERE {kin()} ORDER BY id").fetchall()
     return render_template("profil.html", aktiv="profil", konten=konten, pw_min=PW_MIN)
@@ -2925,9 +3018,9 @@ def personen():
             if aktion == "anlegen":
                 name, pw = f.get("name", "").strip(), f.get("passwort", "")
                 if not name:
-                    raise ValueError("Bitte einen Namen eingeben.")
+                    raise ValueError(tr("Bitte einen Namen eingeben."))
                 if len(pw) < PW_MIN or pw != f.get("passwort2"):
-                    raise ValueError(f"Das Passwort muss mindestens {PW_MIN} Zeichen haben und zweimal gleich eingegeben werden.")
+                    raise ValueError(tr("Das Passwort muss mindestens {n} Zeichen haben und zweimal gleich eingegeben werden.", n=PW_MIN))
                 cur = db().execute("INSERT INTO personen(name, pw_hash, admin) VALUES (?,?,?)",
                                    (name, pw_hash(pw), 1 if (start or f.get("admin")) else 0))
                 if start:   # Erste Person: bekommt alle bisherigen Konten und ist gleich angemeldet
@@ -2935,29 +3028,29 @@ def personen():
                     session.clear()
                     session["pid"] = cur.lastrowid
                     session.permanent = True
-                flash(f"„{name}“ angelegt." + (" Du bist jetzt angemeldet; ab jetzt braucht jeder einen Login." if start else ""))
+                flash(tr("„{n}“ angelegt.", n=name) + (" " + tr("Du bist jetzt angemeldet; ab jetzt braucht jeder einen Login.") if start else ""))
             elif aktion == "speichern":
                 pid = int(f["id"])
                 name = f.get("name", "").strip()
                 if not name:
-                    raise ValueError("Der Name darf nicht leer sein.")
+                    raise ValueError(tr("Der Name darf nicht leer sein."))
                 db().execute("UPDATE personen SET name=? WHERE id=?", (name, pid))
                 if f.get("passwort"):
                     if len(f["passwort"]) < PW_MIN:
-                        raise ValueError(f"Das Passwort muss mindestens {PW_MIN} Zeichen haben.")
+                        raise ValueError(tr("Das Passwort muss mindestens {n} Zeichen haben.", n=PW_MIN))
                     db().execute("UPDATE personen SET pw_hash=? WHERE id=?", (pw_hash(f["passwort"]), pid))
                 admin = 1 if f.get("admin") else 0
                 if not admin and db().execute("SELECT COUNT(*) FROM personen WHERE admin=1 AND id!=?", (pid,)).fetchone()[0] == 0:
-                    raise ValueError("Es muss mindestens einen Administrator geben.")
+                    raise ValueError(tr("Es muss mindestens einen Administrator geben."))
                 db().execute("UPDATE personen SET admin=? WHERE id=?", (admin, pid))
-                flash("Gespeichert.")
+                flash(tr("Gespeichert."))
             elif aktion == "loeschen":
                 pid = int(f["id"])
                 if pid == g.person["id"]:
-                    raise ValueError("Du kannst dich nicht selbst löschen.")
+                    raise ValueError(tr("Du kannst dich nicht selbst löschen."))
                 db().execute("DELETE FROM person_konten WHERE person_id=?", (pid,))
                 db().execute("DELETE FROM personen WHERE id=?", (pid,))
-                flash("Person gelöscht. Ihre Konten und Buchungen bleiben erhalten (nur die Zuordnung entfällt).")
+                flash(tr("Person gelöscht. Ihre Konten und Buchungen bleiben erhalten (nur die Zuordnung entfällt)."))
             elif aktion == "zuordnung":
                 ids_p = [r[0] for r in db().execute("SELECT id FROM personen")]
                 ids_k = [r[0] for r in db().execute("SELECT id FROM konten")]
@@ -2967,11 +3060,11 @@ def personen():
                         if f.get(f"z_{p}_{k}"):
                             db().execute("INSERT INTO person_konten(person_id, konto_id, einrechnen) VALUES (?,?,?)",
                                          (p, k, 1 if f.get(f"e_{p}_{k}") else 0))
-                flash("Zuordnung gespeichert.")
+                flash(tr("Zuordnung gespeichert."))
             db().commit()
         except sqlite3.IntegrityError:
             db().rollback()
-            flash("Diesen Namen gibt es schon.")
+            flash(tr("Diesen Namen gibt es schon."))
         except ValueError as e:
             db().rollback()
             flash(str(e))
@@ -2998,9 +3091,9 @@ def konto_neu():
                 db().execute("INSERT OR IGNORE INTO person_konten(person_id, konto_id, einrechnen) VALUES (?,?,?)",
                              (g.person["id"], neu_k.lastrowid, 0 if haus else 1))
             db().commit()
-            flash(f"Konto „{name}“ angelegt.")
+            flash(tr("Konto „{n}“ angelegt.", n=name))
         except sqlite3.IntegrityError:
-            flash("Ein Konto mit diesem Namen gibt es schon.")
+            flash(tr("Ein Konto mit diesem Namen gibt es schon."))
     return redirect(request.referrer or url_for("import_seite"))
 
 
@@ -3028,7 +3121,7 @@ def datenbank_einspielen():
     """Eine heruntergeladene Datenbank (z. B. vom Mac) übernehmen. Die bisherige wird vorher gesichert."""
     f = request.files.get("datei")
     if not f or not f.filename:
-        flash("Bitte eine Datenbank-Datei (.db) auswählen.")
+        flash(tr("Bitte eine Datenbank-Datei (.db) auswählen."))
         return redirect(url_for("import_seite"))
     tmp = DB_PATH + ".upload"
     f.save(tmp)
@@ -3040,7 +3133,7 @@ def datenbank_einspielen():
             raise sqlite3.DatabaseError("keine Finanz-Datenbank")
     except sqlite3.Error:
         os.remove(tmp)
-        flash("Das ist keine gültige Datenbank dieser App.")
+        flash(tr("Das ist keine gültige Datenbank dieser App."))
         return redirect(url_for("import_seite"))
     if os.path.exists(DB_PATH):
         ziel_dir = os.path.join(os.path.dirname(DB_PATH), "backup")
@@ -3055,7 +3148,7 @@ def datenbank_einspielen():
         if os.path.exists(DB_PATH + ext):
             os.remove(DB_PATH + ext)
     init_db()
-    flash("Datenbank übernommen. Die bisherige Datenbank wurde vorher im Ordner backup gesichert.")
+    flash(tr("Datenbank übernommen. Die bisherige Datenbank wurde vorher im Ordner backup gesichert."))
     return redirect(url_for("import_seite"))
 
 
@@ -3065,11 +3158,11 @@ def update_einspielen():
     """Neue App-Version (ZIP) hochladen: Programmdateien werden ersetzt, Datenbank und Regeln bleiben unberührt."""
     import shutil, sys, threading, time, zipfile
     if not UPDATE_DIR:
-        flash("Updates per Upload sind nur im Server-Betrieb (Home-Assistant-Add-on) möglich.")
+        flash(tr("Updates per Upload sind nur im Server-Betrieb (Home-Assistant-Add-on) möglich."))
         return redirect(url_for("import_seite"))
     f = request.files.get("datei")
     if not f or not f.filename.lower().endswith(".zip"):
-        flash("Bitte die Update-ZIP auswählen.")
+        flash(tr("Bitte die Update-ZIP auswählen."))
         return redirect(url_for("import_seite"))
     arbeit = UPDATE_DIR + ".neu"
     shutil.rmtree(arbeit, ignore_errors=True)
@@ -3078,7 +3171,7 @@ def update_einspielen():
         z = zipfile.ZipFile(io.BytesIO(f.read()))
         namen = [n for n in z.namelist() if n.endswith("app.py")]
         if not namen:
-            raise ValueError("app.py fehlt")
+            raise ValueError(tr("{d} fehlt", d="app.py"))
         wurzel = namen[0][: -len("app.py")]
         erlaubt = ("app.py", "VERSION", "templates/", "static/")
         for n in z.namelist():
@@ -3093,13 +3186,13 @@ def update_einspielen():
                 out.write(z.read(n))
         for pflicht in ("app.py", "VERSION", "templates/base.html", "static/charts.js"):
             if not os.path.exists(os.path.join(arbeit, pflicht)):
-                raise ValueError(f"{pflicht} fehlt")
+                raise ValueError(tr("{d} fehlt", d=pflicht))
         with open(os.path.join(arbeit, "app.py"), encoding="utf-8") as q:
             compile(q.read(), "app.py", "exec")
         neu = open(os.path.join(arbeit, "VERSION"), encoding="utf-8").read().strip()
     except (zipfile.BadZipFile, ValueError, SyntaxError, OSError) as e:
         shutil.rmtree(arbeit, ignore_errors=True)
-        flash(f"Update nicht eingespielt: {e}")
+        flash(tr("Update nicht eingespielt: {e}", e=e))
         return redirect(url_for("import_seite"))
     alt = UPDATE_DIR + ".alt"
     shutil.rmtree(alt, ignore_errors=True)
@@ -3125,7 +3218,7 @@ def _abc_key(x):
 @app.template_filter("abc")
 def abc_filter(liste):
     """Kategorien alphabetisch (Umlaute wie Grundbuchstaben)."""
-    return sorted(liste, key=_abc_key)
+    return sorted(liste, key=lambda x: _abc_key(tr(x)))
 
 
 @app.route("/regeln", methods=["GET", "POST"])
@@ -3147,7 +3240,7 @@ def regeln_seite():
                     manuelle_freigeben(st, feld, steuer in STEUER_ARTEN)
         db().commit()
         n = neu_zuordnen()
-        flash(f"Regeln gespeichert, {n} Buchung(en) neu zugeordnet.")
+        flash(tr("Regeln gespeichert, {n} Buchung(en) neu zugeordnet.", n=n))
         return redirect(url_for("regeln_seite"))
     rows = db().execute("""SELECT r.*, t.name topf_name FROM regeln r
         LEFT JOIN (SELECT t.id, t.name FROM toepfe t JOIN konten k ON k.id=t.konto_id WHERE """ + kin() + """) t ON t.id=r.topf_id
@@ -3161,14 +3254,14 @@ def regeln_seite():
 def kategorie_neu():
     name = re.sub(r"\s+", " ", request.form.get("name", "")).strip()[:40]
     if not name:
-        flash("Bitte einen Namen eingeben.")
+        flash(tr("Bitte einen Namen eingeben."))
     elif name.lower() in {k.lower() for k in ALLE_KATEGORIEN}:
-        flash(f"Die Kategorie „{name}“ gibt es schon.")
+        flash(tr("Die Kategorie „{n}“ gibt es schon.", n=name))
     else:
         db().execute("INSERT INTO kategorien_eigen(name) VALUES (?)", (name,))
         db().commit()
         eigene_kategorien_laden(db())
-        flash(f"Kategorie „{name}“ angelegt – sie steht jetzt bei Buchungen und Regeln zur Auswahl und zählt als Ausgabe.")
+        flash(tr("Kategorie „{n}“ angelegt – sie steht jetzt bei Buchungen und Regeln zur Auswahl und zählt als Ausgabe.", n=name))
     return redirect(url_for("regeln_seite"))
 
 
@@ -3179,14 +3272,14 @@ def kategorie_loeschen():
         abort(404)
     if db().execute("SELECT 1 FROM buchungen WHERE kategorie=? LIMIT 1", (name,)).fetchone() or \
        db().execute("SELECT 1 FROM regeln WHERE kategorie=? LIMIT 1", (name,)).fetchone():
-        flash(f"„{name}“ wird noch von Buchungen oder Regeln verwendet – bitte zuerst umkategorisieren bzw. die Regel löschen.")
+        flash(tr("„{n}“ wird noch von Buchungen oder Regeln verwendet – bitte zuerst umkategorisieren bzw. die Regel löschen.", n=name))
     else:
         db().execute("DELETE FROM kategorien_eigen WHERE name=?", (name,))
         db().commit()
         if name in AUSGABEN:
             AUSGABEN.remove(name)
         ALLE_KATEGORIEN[:] = AUSGABEN + SPEZIAL
-        flash(f"Kategorie „{name}“ gelöscht.")
+        flash(tr("Kategorie „{n}“ gelöscht.", n=name))
     return redirect(url_for("regeln_seite"))
 
 
@@ -3204,15 +3297,15 @@ def luecken(konto_ids=None):
             diff = round((a2["saldo"] - a1["saldo"]) - s_, 2)
             if abs(diff) > 0.01:
                 out.append({"konto": k["name"], "art": "saldo", "bis": a2["datum"], "key": f"{k['id']}|saldo|{a1['datum']}|{a2['datum']}|{diff}",
-                            "text": f"Zwischen den Kontoständen vom {lang_datum(a1['datum'])} und {lang_datum(a2['datum'])} fehlen "
-                                    f"Buchungen im Wert von {eur(diff)} (oder es sind zu viele da). Importiere den Zeitraum erneut."})
+                            "text": tr("Zwischen den Kontoständen vom {a} und {b} fehlen Buchungen im Wert von {w} (oder es sind zu viele da). Importiere den Zeitraum erneut.",
+                                       a=lang_datum(a1["datum"]), b=lang_datum(a2["datum"]), w=eur(diff))})
         if k["typ"] == "giro":
             tage = [r[0] for r in db().execute("SELECT DISTINCT datum FROM buchungen WHERE konto_id=? ORDER BY datum", (k["id"],))]
             for d1, d2 in zip(tage, tage[1:]):
                 n = (date.fromisoformat(d2) - date.fromisoformat(d1)).days
                 if n > 10:
                     out.append({"konto": k["name"], "art": "zeit", "bis": d2, "key": f"{k['id']}|zeit|{d1}|{d2}",
-                                "text": f"Keine Buchung zwischen {lang_datum(d1)} und {lang_datum(d2)} ({n} Tage) – fehlt ein Zeitraum im Export?"})
+                                "text": tr("Keine Buchung zwischen {a} und {b} ({n} Tage) – fehlt ein Zeitraum im Export?", a=lang_datum(d1), b=lang_datum(d2), n=n)})
     ok = {r["schluessel"] for r in db().execute("SELECT schluessel FROM luecken_ok")}
     out = [h for h in out if h["key"] not in ok]
     out.sort(key=lambda x: x["bis"], reverse=True)
@@ -3228,7 +3321,7 @@ def luecken_bestaetigen():
         h = next((x for x in luecken() if x["key"] == key), None)
         if h:
             db().execute("INSERT OR REPLACE INTO luecken_ok(schluessel, konto, text) VALUES (?,?,?)", (key, h["konto"], h["text"]))
-            flash("Bestätigt – dieser Hinweis wird nicht mehr angezeigt.")
+            flash(tr("Bestätigt – dieser Hinweis wird nicht mehr angezeigt."))
     db().commit()
     return redirect(url_for("import_seite"))
 
@@ -3242,10 +3335,10 @@ def konto_einstellung(kid):
     if modus not in MODI:
         abort(400)
     if iban and not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban):
-        flash("Die IBAN sieht nicht gültig aus (z. B. DE12 3456 …).")
+        flash(tr("Die IBAN sieht nicht gültig aus (z. B. DE12 3456 …)."))
         return redirect(url_for("import_seite"))
     if iban and db().execute("SELECT 1 FROM konten WHERE id!=? AND replace(upper(iban),' ','')=?", (kid, iban)).fetchone():
-        flash("Diese IBAN ist bereits bei einem anderen Konto hinterlegt.")
+        flash(tr("Diese IBAN ist bereits bei einem anderen Konto hinterlegt."))
         return redirect(url_for("import_seite"))
     haus = 1 if request.form.get("haus") else 0
     alt_haus = db().execute("SELECT haus FROM konten WHERE id=?", (kid,)).fetchone()["haus"]
@@ -3256,8 +3349,8 @@ def konto_einstellung(kid):
         db().execute("UPDATE person_konten SET einrechnen=0 WHERE konto_id=?", (kid,))
     db().commit()
     n = neu_zuordnen()
-    flash("Konto gespeichert." + (f" {n} Buchung(en) wurden neu zugeordnet." if n else "")
-          + (" Tipp: Importiere die Umsatzlisten der Girokonten noch einmal – dabei werden die IBANs nachgetragen und Umbuchungen erkannt." if iban else ""))
+    flash(tr("Konto gespeichert.") + (" " + tr("{n} Buchung(en) wurden neu zugeordnet.", n=n) if n else "")
+          + (" " + tr("Tipp: Importiere die Umsatzlisten der Girokonten noch einmal – dabei werden die IBANs nachgetragen und Umbuchungen erkannt.") if iban else ""))
     return redirect(url_for("import_seite"))
 
 
@@ -3276,7 +3369,7 @@ def import_zurueck(iid):
         darlehen_stand_setzen(r["konto_id"], r["saldo_datum"], None if r["saldo_alt"] is None else abs(r["saldo_alt"]))
     db().execute("UPDATE importe SET rueckgaengig=1 WHERE id=?", (iid,))
     db().commit()
-    flash(f"Import „{r['dateiname'] or r['id']}“ rückgängig gemacht: {n} Buchung(en) entfernt.")
+    flash(tr("Import „{d}“ rückgängig gemacht: {n} Buchung(en) entfernt.", d=r["dateiname"] or r["id"], n=n))
     return redirect(url_for("import_seite"))
 
 
@@ -3296,7 +3389,7 @@ def import_seite():
                 try:
                     flash(f"{f.filename}: {import_depot_pdf(roh, f.filename)}")
                 except Exception as e:  # noqa
-                    flash(f"{f.filename}: Fehler – {e}")
+                    flash(f"{f.filename}: {tr('Fehler')} – {e}")
                 continue
             try:
                 text = roh.decode("utf-8-sig")
@@ -3308,25 +3401,24 @@ def import_seite():
                     continue
                 vorher = db().execute("SELECT MAX(datum) m FROM buchungen WHERE konto_id=?", (konto_id,)).fetchone()["m"]
                 res = import_csv(text, konto_id, f.filename)
-                msg = f"{f.filename} ({res['format']}): {res['neu']} neu, {res['doppelt']} schon vorhanden" + (", Kontostand übernommen" if res["saldo"] else "")
+                msg = f"{f.filename} ({res['format']}): " + tr("{a} neu, {b} schon vorhanden", a=res["neu"], b=res["doppelt"]) + (", " + tr("Kontostand übernommen") if res["saldo"] else "")
                 if res["darlehen_neu"]:
-                    msg += (f" · Darlehen „{res['darlehen_neu']}“ im Reiter Haus angelegt – bitte dort Sollzins und Zinsbindung eintragen"
-                            " und die automatisch erkannten Werte prüfen")
+                    msg += " · " + tr("Darlehen „{n}“ im Reiter Haus angelegt – bitte dort Sollzins und Zinsbindung eintragen und die automatisch erkannten Werte prüfen", n=res["darlehen_neu"])
                 if res["iban_gesetzt"]:
-                    msg += " · IBAN des Kontos aus der Datei übernommen"
+                    msg += " · " + tr("IBAN des Kontos aus der Datei übernommen")
                 if not res["saldo"] and not db().execute("SELECT 1 FROM salden WHERE konto_id=?", (konto_id,)).fetchone():
-                    msg += " · ⚠ Diese Datei enthält keinen Kontostand – bitte unter Vermögen den aktuellen Stand des Kontos eintragen, sonst fehlt es dort."
+                    msg += " · ⚠ " + tr("Diese Datei enthält keinen Kontostand – bitte unter Vermögen den aktuellen Stand des Kontos eintragen, sonst fehlt es dort.")
                 if res["umbuchungen"]:
-                    msg += f" · {res['umbuchungen']} Umbuchung(en) zwischen eigenen Konten erkannt"
+                    msg += " · " + tr("{n} Umbuchung(en) zwischen eigenen Konten erkannt", n=res["umbuchungen"])
                 if vorher and res["von"] and (date.fromisoformat(res["von"]) - date.fromisoformat(vorher)).days > 10:
-                    msg += (f" · ⚠ Lücke: Die letzte vorhandene Buchung ist vom {lang_datum(vorher)}, diese Datei beginnt erst am "
-                            f"{lang_datum(res['von'])} – bitte auch den Zeitraum dazwischen importieren.")
+                    msg += " · ⚠ " + tr("Lücke: Die letzte vorhandene Buchung ist vom {a}, diese Datei beginnt erst am {b} – bitte auch den Zeitraum dazwischen importieren.",
+                                        a=lang_datum(vorher), b=lang_datum(res["von"]))
                 flash(msg)
             except Exception as e:  # noqa
-                flash(f"{f.filename}: Fehler – {e}")
+                flash(f"{f.filename}: {tr('Fehler')} – {e}")
         hinweise = luecken({konto_id})
         if hinweise:
-            flash(f"⚠ Lücken-Prüfung: {len(hinweise)} Hinweis(e) – Details weiter unten.")
+            flash(tr("⚠ Lücken-Prüfung: {n} Hinweis(e) – Details weiter unten.", n=len(hinweise)))
         return redirect(url_for("import_seite"))
     protokoll = db().execute(f"""SELECT i.*, k.name konto FROM importe i JOIN konten k ON k.id=i.konto_id
         WHERE {kin('i.konto_id')} ORDER BY i.id DESC LIMIT 30""").fetchall()
@@ -3341,9 +3433,9 @@ def export_csv():
         FROM buchungen b JOIN konten k ON k.id=b.konto_id WHERE """ + kin() + " ORDER BY b.datum").fetchall()
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Kategorie"])
+    w.writerow([tr(x) for x in ("Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Kategorie")])
     for r in rows:
-        w.writerow([r["datum"], r["konto"], r["gegenpartei"], r["zweck"], str(r["betrag"]).replace(".", ","), r["kategorie"]])
+        w.writerow([r["datum"], r["konto"], r["gegenpartei"], r["zweck"], str(r["betrag"]).replace(".", ","), tr(r["kategorie"])])
     return Response("﻿" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=buchungen_export.csv"})
 

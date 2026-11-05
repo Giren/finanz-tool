@@ -1,64 +1,64 @@
 {% extends "base.html" %}
 {% block content %}
 {% if start %}
-<h1>Ersteinrichtung: erste Person</h1>
+<h1>{{ _("Ersteinrichtung: erste Person") }}</h1>
 <div class="card" style="max-width:520px">
-  <p style="margin-top:0">Lege jetzt die erste Person an. Sie wird <b>Administrator</b>, bekommt alle bisherigen Konten und Buchungen zugeordnet und ist sofort angemeldet. Danach braucht jeder einen eigenen Login.</p>
+  <p style="margin-top:0">{{ _("Lege jetzt die erste Person an. Sie wird <b>Administrator</b>, bekommt alle bisherigen Konten und Buchungen zugeordnet und ist sofort angemeldet. Danach braucht jeder einen eigenen Login.") }}</p>
   <form method="post" class="pform">
     <input type="hidden" name="aktion" value="anlegen">
-    <label>Name</label><input name="name" required>
-    <label>Passwort (mindestens {{ pw_min }} Zeichen)</label><input type="password" name="passwort" autocomplete="new-password" required>
-    <label>Passwort wiederholen</label><input type="password" name="passwort2" autocomplete="new-password" required>
-    <button type="submit">Person anlegen und Login einschalten</button>
+    <label>{{ _("Name") }}</label><input name="name" required>
+    <label>{{ _('Passwort (mindestens {n} Zeichen)', n=pw_min) }}</label><input type="password" name="passwort" autocomplete="new-password" required>
+    <label>{{ _("Passwort wiederholen") }}</label><input type="password" name="passwort2" autocomplete="new-password" required>
+    <button type="submit">{{ _("Person anlegen und Login einschalten") }}</button>
   </form>
 </div>
 {% else %}
-<h1>Personen</h1>
+<h1>{{ _("Personen") }}</h1>
 <div class="card" style="margin-bottom:16px">
-  <h2>Personen verwalten</h2>
+  <h2>{{ _("Personen verwalten") }}</h2>
   <table class="pverw">
-    <tr class="kopf"><th>Name</th><th>Neues Passwort</th><th>Admin</th><th></th></tr>
+    <tr class="kopf"><th>{{ _("Name") }}</th><th>{{ _("Neues Passwort") }}</th><th>{{ _("Admin") }}</th><th></th></tr>
     {% for p in rows %}<tr>
       <form method="post" id="pf{{ p.id }}"><input type="hidden" name="id" value="{{ p.id }}"></form>
       <td><input form="pf{{ p.id }}" name="name" value="{{ p.name }}" required style="width:100%"></td>
-      <td><input form="pf{{ p.id }}" type="password" name="passwort" placeholder="unverändert" autocomplete="new-password" style="width:100%"></td>
-      <td><label style="display:flex;gap:6px;align-items:center"><input form="pf{{ p.id }}" type="checkbox" name="admin" {{ 'checked' if p.admin }}><span class="muted mob-only">Administrator</span></label></td>
+      <td><input form="pf{{ p.id }}" type="password" name="passwort" placeholder="{{ _("unverändert") }}" autocomplete="new-password" style="width:100%"></td>
+      <td><label style="display:flex;gap:6px;align-items:center"><input form="pf{{ p.id }}" type="checkbox" name="admin" {{ 'checked' if p.admin }}><span class="muted mob-only">{{ _("Administrator") }}</span></label></td>
       <td style="white-space:nowrap">
-        <button form="pf{{ p.id }}" name="aktion" value="speichern">Speichern</button>
-        {% if p.id != person['id'] %}<button form="pf{{ p.id }}" name="aktion" value="loeschen" class="sec" onclick="return confirm('{{ p.name }} wirklich löschen? Die Konten und Buchungen bleiben erhalten.')">Löschen</button>{% endif %}
+        <button form="pf{{ p.id }}" name="aktion" value="speichern">{{ _("Speichern") }}</button>
+        {% if p.id != person['id'] %}<button form="pf{{ p.id }}" name="aktion" value="loeschen" class="sec" onclick="return confirm({{ _js('{n} wirklich löschen? Die Konten und Buchungen bleiben erhalten.', n=p.name) }})">{{ _("Löschen") }}</button>{% endif %}
       </td>
     </tr>{% endfor %}
   </table>
-  <p class="muted" style="margin:10px 0 0;font-size:13px">Administratoren verwalten Personen und Zuordnungen und dürfen Datenbank sichern/einspielen und Updates einspielen. Jede Person sieht nur die Konten, die ihr unten zugeordnet sind.</p>
+  <p class="muted" style="margin:10px 0 0;font-size:13px">{{ _("Administratoren verwalten Personen und Zuordnungen und dürfen Datenbank sichern/einspielen und Updates einspielen. Jede Person sieht nur die Konten, die ihr unten zugeordnet sind.") }}</p>
 </div>
 
 <div class="card" style="margin-bottom:16px">
-  <h2>Konten zuordnen <span class="muted" style="font-weight:400;font-size:13px">· ein Konto kann mehreren Personen zugeordnet sein (gemeinsames Konto)</span></h2>
-  {% if nicht_zugeordnet %}<div class="warn">Nicht zugeordnet (für niemanden sichtbar): {{ nicht_zugeordnet|map(attribute='name')|join(', ') }}</div>{% endif %}
+  <h2>{{ _("Konten zuordnen") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("ein Konto kann mehreren Personen zugeordnet sein (gemeinsames Konto)") }}</span></h2>
+  {% if nicht_zugeordnet %}<div class="warn">{{ _("Nicht zugeordnet (für niemanden sichtbar):") }} {{ nicht_zugeordnet|map(attribute='name')|join(', ') }}</div>{% endif %}
   <form method="post">
     <input type="hidden" name="aktion" value="zuordnung">
     <table class="matrix">
-      <tr><th>Konto</th>{% for p in rows %}<th>{{ p.name }}</th>{% endfor %}</tr>
-      {% for k in konten %}<tr><td>{{ k.name }} <span class="tag">{{ k.typ }}</span></td>
-        {% for p in rows %}<td class="mz"><label title="Konto ist für {{ p.name }} sichtbar"><input type="checkbox" name="z_{{ p.id }}_{{ k.id }}" {{ 'checked' if (p.id, k.id) in zu }}> <span>sehen</span></label>
-          <label title="Zählt bei {{ p.name }} in Übersicht, Auswertung und Vermögen mit"><input type="checkbox" name="e_{{ p.id }}_{{ k.id }}" {{ 'checked' if (p.id, k.id) in ein }}> <span>mitrechnen</span></label></td>{% endfor %}
+      <tr><th>{{ _("Konto") }}</th>{% for p in rows %}<th>{{ p.name }}</th>{% endfor %}</tr>
+      {% for k in konten %}<tr><td>{{ k.name }} <span class="tag">{{ tr(k.typ) }}</span></td>
+        {% for p in rows %}<td class="mz"><label title="{{ _('Konto ist für {n} sichtbar', n=p.name) }}"><input type="checkbox" name="z_{{ p.id }}_{{ k.id }}" {{ 'checked' if (p.id, k.id) in zu }}> <span>{{ _("sehen") }}</span></label>
+          <label title="{{ _('Zählt bei {n} in Übersicht, Auswertung und Vermögen mit', n=p.name) }}"><input type="checkbox" name="e_{{ p.id }}_{{ k.id }}" {{ 'checked' if (p.id, k.id) in ein }}> <span>{{ _("mitrechnen") }}</span></label></td>{% endfor %}
       </tr>{% endfor %}
     </table>
-    <p><button type="submit">Zuordnung speichern</button></p>
+    <p><button type="submit">{{ _("Zuordnung speichern") }}</button></p>
   </form>
-  <p class="muted" style="margin:0 0 6px;font-size:13px"><b>sehen</b> = die Person sieht das Konto und seine Buchungen. <b>mitrechnen</b> = das Konto fließt bei dieser Person in Übersicht, Auswertung und Vermögen ein. Ein Haus-Konto (z. B. Baukonto) lässt du bei „mitrechnen“ aus; es erscheint dann nur unter „Haus“.</p>
-  <p class="muted" style="margin:0;font-size:13px">Neue Konten legst du unter „Import“ an. Sie werden automatisch der anlegenden Person zugeordnet.</p>
+  <p class="muted" style="margin:0 0 6px;font-size:13px">{{ _("<b>sehen</b> = die Person sieht das Konto und seine Buchungen. <b>mitrechnen</b> = das Konto fließt bei dieser Person in Übersicht, Auswertung und Vermögen ein. Ein Haus-Konto (z. B. Baukonto) lässt du bei „mitrechnen“ aus; es erscheint dann nur unter „Haus“.") }}</p>
+  <p class="muted" style="margin:0;font-size:13px">{{ _("Neue Konten legst du unter „Import“ an. Sie werden automatisch der anlegenden Person zugeordnet.") }}</p>
 </div>
 
 <div class="card" style="max-width:520px">
-  <h2>Neue Person</h2>
+  <h2>{{ _("Neue Person") }}</h2>
   <form method="post" class="pform">
     <input type="hidden" name="aktion" value="anlegen">
-    <label>Name</label><input name="name" required>
-    <label>Passwort (mindestens {{ pw_min }} Zeichen)</label><input type="password" name="passwort" autocomplete="new-password" required>
-    <label>Passwort wiederholen</label><input type="password" name="passwort2" autocomplete="new-password" required>
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="admin" style="width:auto;margin:0"> Administrator</label>
-    <p><button type="submit">Person anlegen</button></p>
+    <label>{{ _("Name") }}</label><input name="name" required>
+    <label>{{ _('Passwort (mindestens {n} Zeichen)', n=pw_min) }}</label><input type="password" name="passwort" autocomplete="new-password" required>
+    <label>{{ _("Passwort wiederholen") }}</label><input type="password" name="passwort2" autocomplete="new-password" required>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="admin" style="width:auto;margin:0"> {{ _("Administrator") }}</label>
+    <p><button type="submit">{{ _("Person anlegen") }}</button></p>
   </form>
 </div>
 {% endif %}

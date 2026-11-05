@@ -5,6 +5,10 @@
 Lokale Finanzübersicht (Flask + SQLite), komplett ohne Cloud: Umsatzlisten (DKB, Volksbank, Sparkasse) und Depotexporte
 werden von Hand als CSV (Depot auch als PDF) importiert.
 
+## Sprachen
+
+Die App gibt es auf Deutsch und Englisch. Der Knopf oben rechts schaltet um, ohne eigene Wahl folgt sie der Browsersprache. Weitere Sprachen lassen sich als `finanz/static/i18n/<sprache>.json` ergänzen; `python3 tools/i18n_check.py <sprache>` zeigt, was noch fehlt.
+
 ## Sicherheit
 
 **Ohne Passwort und ohne angelegte Personen hat die App keine Anmeldung.** Als Home-Assistant-Add-on ist sie im ganzen Heimnetz erreichbar, und jeder dort kann deine Finanzdaten sehen. Setze deshalb direkt nach der Installation ein Passwort oder lege unter „Personen“ Zugänge an.

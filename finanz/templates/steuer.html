@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-  <h1 style="margin:0">Steuer-Jahresliste <span class="muted" style="font-weight:400">{{ jahr }}</span></h1>
+  <h1 style="margin:0">{{ _("Steuer-Jahresliste") }} <span class="muted" style="font-weight:400">{{ jahr }}</span></h1>
   <form method="get" style="display:flex;gap:8px;align-items:center">
     <select name="jahr" onchange="this.form.submit()">{% for j in jahre %}<option {{ 'selected' if j==jahr }}>{{ j }}</option>{% endfor %}</select>
-    {% if anzahl %}<a class="btn" href="{{ url_for('steuer_csv', jahr=jahr) }}">Als CSV</a>{% endif %}
+    {% if anzahl %}<a class="btn" href="{{ url_for('steuer_csv', jahr=jahr) }}">{{ _("Als CSV") }}</a>{% endif %}
   </form>
 </div>
 <div class="card" style="margin-bottom:16px">
-  <p style="margin:0">Für die Steuererklärung: Markiere unter <a href="{{ url_for('buchungen') }}">Buchungen</a> in der Spalte „Steuer“ alles, was absetzbar sein könnte. Hier steht es nach Art sortiert mit Summen; eine Notiz (z. B. „Rechnung Nr. 123, Lohnanteil 480 €“) kannst du direkt eintragen.</p>
-  {% if gehalt %}<p class="muted" style="margin:8px 0 0;font-size:13px">Zur Orientierung: Gehaltseingänge {{ jahr }} auf deinen Konten insgesamt {{ gehalt|eur }} (maßgeblich ist die Lohnsteuerbescheinigung).</p>{% endif %}
+  <p style="margin:0">{{ _('Für die Steuererklärung: Markiere unter <a href="{url}">Buchungen</a> in der Spalte „Steuer“ alles, was absetzbar sein könnte. Hier steht es nach Art sortiert mit Summen; eine Notiz (z. B. „Rechnung Nr. 123, Lohnanteil 480 €“) kannst du direkt eintragen.', url=url_for('buchungen')) }}</p>
+  {% if gehalt %}<p class="muted" style="margin:8px 0 0;font-size:13px">{{ _('Zur Orientierung: Gehaltseingänge {j} auf deinen Konten insgesamt {b} (maßgeblich ist die Lohnsteuerbescheinigung).', j=jahr, b=gehalt|eur) }}</p>{% endif %}
 </div>
 {% for g in gruppen %}
 <div class="card" style="margin-bottom:16px">
-  <h2>{{ g.art }} <span class="muted" style="font-weight:400">· {{ g.summe|eur }}</span></h2>
-  {% if g.art in ('Handwerkerleistungen', 'Haushaltsnahe Dienstleistungen') %}<p class="muted" style="margin-top:0;font-size:13px">Abziehbar sind nur die Arbeits-/Lohnkosten (nicht das Material), bezahlt per Überweisung gegen Rechnung.</p>{% endif %}
+  <h2>{{ g.art|kat }} <span class="muted" style="font-weight:400">· {{ g.summe|eur }}</span></h2>
+  {% if g.art in ('Handwerkerleistungen', 'Haushaltsnahe Dienstleistungen') %}<p class="muted" style="margin-top:0;font-size:13px">{{ _("Abziehbar sind nur die Arbeits-/Lohnkosten (nicht das Material), bezahlt per Überweisung gegen Rechnung.") }}</p>{% endif %}
   <table class="steuer">
     {% for r in g.rows %}<tr>
       <td style="white-space:nowrap">{{ lang_datum(r.datum) }}</td>
@@ -23,15 +23,15 @@
       <td>
         <form method="post" action="{{ url_for('steuer_setzen') }}" class="sform">
           <input type="hidden" name="id" value="{{ r.id }}">
-          <select name="art">{% for a in arten %}<option {{ 'selected' if a==r.steuer }}>{{ a }}</option>{% endfor %}<option value="">– entfernen –</option></select>
-          <input name="notiz" value="{{ r.steuer_notiz or '' }}" placeholder="Notiz">
-          <button class="sec">Speichern</button>
+          <select name="art">{% for a in arten %}<option value="{{ a }}" {{ 'selected' if a==r.steuer }}>{{ a|kat }}</option>{% endfor %}<option value="">– {{ _("entfernen") }} –</option></select>
+          <input name="notiz" value="{{ r.steuer_notiz or '' }}" placeholder="{{ _("Notiz") }}">
+          <button class="sec">{{ _("Speichern") }}</button>
         </form>
       </td>
     </tr>{% endfor %}
   </table>
 </div>
 {% else %}
-<div class="card"><p class="muted" style="margin:0">Für {{ jahr }} ist noch nichts markiert.</p></div>
+<div class="card"><p class="muted" style="margin:0">{{ _('Für {j} ist noch nichts markiert.', j=jahr) }}</p></div>
 {% endfor %}
 {% endblock %}

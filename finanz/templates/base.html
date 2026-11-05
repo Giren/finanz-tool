@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{ sprache }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -13,55 +13,58 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+<script>const TEXTE={{ js_texte|tojson }};function tx(s){return TEXTE[s]||s}function txf(s,o){return String(s).replace(/\{(\w+)\}/g,function(m,k){return k in o?o[k]:m})}</script>
 <script>try{if(localStorage.getItem("werteMaske")==="1"){document.documentElement.classList.add("werte-aus");setTimeout(function(){document.documentElement.classList.add("werte-bereit")},1500)}}catch(e){}</script>
 </head>
 <body>
 {% if person or not personen_modus %}
 <nav>
   <span class="logo">💶 Finanzen lokal</span>
-  <a href="{{ url_for('dashboard') }}" class="{{ 'on' if aktiv=='dash' }}">Übersicht</a>
-  <a href="{{ url_for('analyse') }}" class="{{ 'on' if aktiv=='analyse' }}">Auswertung</a>
-  <a href="{{ url_for('buchungen') }}" class="{{ 'on' if aktiv=='buch' }}">Buchungen</a>
-  <a href="{{ url_for('fixkosten') }}" class="nur-desktop {{ 'on' if aktiv=='fix' }}">Fixkosten</a>
-  {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="nur-desktop {{ 'on' if aktiv=='ausgleich' }}">Ausgleich</a>{% endif %}
+  <a href="{{ url_for('dashboard') }}" class="{{ 'on' if aktiv=='dash' }}">{{ _("Übersicht") }}</a>
+  <a href="{{ url_for('analyse') }}" class="{{ 'on' if aktiv=='analyse' }}">{{ _("Auswertung") }}</a>
+  <a href="{{ url_for('buchungen') }}" class="{{ 'on' if aktiv=='buch' }}">{{ _("Buchungen") }}</a>
+  <a href="{{ url_for('fixkosten') }}" class="nur-desktop {{ 'on' if aktiv=='fix' }}">{{ _("Fixkosten") }}</a>
+  {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="nur-desktop {{ 'on' if aktiv=='ausgleich' }}">{{ _("Ausgleich") }}</a>{% endif %}
   <details class="menu">
-    <summary class="{{ 'on' if aktiv in ('verm','toepfe','bargeld','haus') }}">Vermögen <span class="pfeil">▾</span></summary>
+    <summary class="{{ 'on' if aktiv in ('verm','toepfe','bargeld','haus') }}">{{ _("Vermögen") }} <span class="pfeil">▾</span></summary>
     <div class="menu-liste">
-      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">Vermögen</a>
-      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">Spartöpfe</a>
-      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">Bargeld</a>
-      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">Haus</a>{% endif %}
+      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">{{ _("Vermögen") }}</a>
+      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">{{ _("Spartöpfe") }}</a>
+      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">{{ _("Bargeld") }}</a>
+      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">{{ _("Haus") }}</a>{% endif %}
     </div>
   </details>
   <details class="menu">
-    <summary class="{{ 'on' if aktiv in ('steuer','regeln','import','personen') }}">Mehr <span class="pfeil">▾</span></summary>
+    <summary class="{{ 'on' if aktiv in ('steuer','regeln','import','personen') }}">{{ _("Mehr") }} <span class="pfeil">▾</span></summary>
     <div class="menu-liste">
-      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">Steuer</a>
-      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">Regeln</a>
-      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">Import</a>
-      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">Personen</a>{% endif %}
+      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">{{ _("Steuer") }}</a>
+      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">{{ _("Regeln") }}</a>
+      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">{{ _("Import") }}</a>
+      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">{{ _("Personen") }}</a>{% endif %}
     </div>
   </details>
   <details class="handy">
-    <summary>☰ Menü</summary>
+    <summary>{{ _("☰ Menü") }}</summary>
     <div class="handy-panel">
-      <a href="{{ url_for('fixkosten') }}" class="{{ 'on' if aktiv=='fix' }}">Fixkosten</a>
-      {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="{{ 'on' if aktiv=='ausgleich' }}">Ausgleich</a>{% endif %}
-      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">Vermögen</a>
-      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">Spartöpfe</a>
-      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">Bargeld</a>
-      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">Haus</a>{% endif %}
-      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">Steuer</a>
-      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">Regeln</a>
-      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">Import</a>
-      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">Personen</a>{% endif %}
-      <button type="button" class="sec" onclick="document.getElementById('maskBtn').click()">👁 Werte verbergen / zeigen</button>
-      {% if person %}<a href="{{ url_for('profil') }}">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">Abmelden</a>{% endif %}
+      <a href="{{ url_for('fixkosten') }}" class="{{ 'on' if aktiv=='fix' }}">{{ _("Fixkosten") }}</a>
+      {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="{{ 'on' if aktiv=='ausgleich' }}">{{ _("Ausgleich") }}</a>{% endif %}
+      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">{{ _("Vermögen") }}</a>
+      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">{{ _("Spartöpfe") }}</a>
+      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">{{ _("Bargeld") }}</a>
+      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">{{ _("Haus") }}</a>{% endif %}
+      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">{{ _("Steuer") }}</a>
+      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">{{ _("Regeln") }}</a>
+      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">{{ _("Import") }}</a>
+      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">{{ _("Personen") }}</a>{% endif %}
+      <button type="button" class="sec" onclick="document.getElementById('maskBtn').click()">{{ _("👁 Werte verbergen / zeigen") }}</button>
+      {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" class="sprachform"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="sec" name="sprache" value="{{ code }}" lang="{{ code }}">🌐 {{ name }}</button></form>{% endfor %}
+      {% if person %}<a href="{{ url_for('profil') }}">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">{{ _("Abmelden") }}</a>{% endif %}
     </div>
   </details>
   <span class="nav-rechts">
-    <button type="button" id="maskBtn" class="maskbtn sec" title="Alle Beträge unscharf darstellen (z. B. zum Vorzeigen)">👁 Werte verbergen</button>
-    {% if person %}<span class="nav-user"><a href="{{ url_for('profil') }}" class="{{ 'on' if aktiv=='profil' }}" title="Mein Profil / Passwort ändern">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">Abmelden</a></span>{% endif %}
+    {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" class="sprachform"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="maskbtn sec" name="sprache" value="{{ code }}" lang="{{ code }}">🌐 {{ name }}</button></form>{% endfor %}
+    <button type="button" id="maskBtn" class="maskbtn sec" title="{{ _("Alle Beträge unscharf darstellen (z. B. zum Vorzeigen)") }}">{{ _("👁 Werte verbergen") }}</button>
+    {% if person %}<span class="nav-user"><a href="{{ url_for('profil') }}" class="{{ 'on' if aktiv=='profil' }}" title="{{ _("Mein Profil / Passwort ändern") }}">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">{{ _("Abmelden") }}</a></span>{% endif %}
   </span>
 </nav>
 {% endif %}

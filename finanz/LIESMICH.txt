@@ -229,3 +229,7 @@ NEU IN VERSION 1.5.37
 
 NEU IN VERSION 1.5.38
 - Handy: Leiste zeigt nur noch Übersicht, Auswertung, Buchungen und "☰ Menü". Das Menü öffnet eine Liste mit allen anderen Seiten, "Werte verbergen" und Abmelden.
+
+NEU IN VERSION 1.6.0
+- Sprachen: Die App gibt es jetzt auf Deutsch und Englisch. Der Knopf oben rechts (am Handy im Menü, auch auf der Anmeldeseite) schaltet um. Ohne eigene Wahl folgt die App der Browsersprache; mit Anmeldung gilt die Wahl pro Person.
+- Kategorien und andere feste Werte bleiben intern deutsch gespeichert und werden nur übersetzt angezeigt, bestehende Daten ändern sich also nicht. Eigene Eingaben (Kontonamen, eigene Kategorien, Regeln, Notizen) bleiben, wie du sie eingegeben hast. Beträge und Datum behalten das deutsche Format.

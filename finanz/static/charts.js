@@ -47,10 +47,10 @@ addEventListener("resize", () => {
 
 // --- Donut ------------------------------------------------------------------------------------
 // daten: [{label, wert, href?}]  – mit href sind Segment und Legendeneintrag anklickbar
-function donut(host, daten, titel = "Ausgaben") {
+function donut(host, daten, titel = tx("Ausgaben")) {
   host.innerHTML = "";
   const summe = daten.reduce((a, d) => a + d.wert, 0);
-  if (!summe) { host.innerHTML = '<p class="muted">Keine Daten vorhanden.</p>'; return; }
+  if (!summe) { host.innerHTML = `<p class="muted">${esc(tx("Keine Daten vorhanden."))}</p>`; return; }
   const svg = el("svg", {viewBox: "0 0 220 220", width: 220, height: 220, class: "chart"}, null);
   const R = 90, r = 56, cx = 110, cy = 110;
   let w0 = -Math.PI / 2;
@@ -64,7 +64,7 @@ function donut(host, daten, titel = "Ausgaben") {
       ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} L ${cx - 0.01} ${cy - r} A ${r} ${r} 0 1 0 ${cx} ${cy - r} Z`
       : `M ${x0} ${y0} A ${R} ${R} 0 ${gross} 1 ${x1} ${y1} L ${x2} ${y2} A ${r} ${r} 0 ${gross} 0 ${x3} ${y3} Z`;
     const pa = el("path", {d: path, fill: farbe, style: d.href ? "cursor:pointer" : ""}, svg);
-    const html = tipZeile(farbe, d.label, fmt2(d.wert)) + `<div class="muted">${anteil} %${d.href ? " · Klick: Buchungen anzeigen" : ""}</div>`;
+    const html = tipZeile(farbe, d.label, fmt2(d.wert)) + `<div class="muted">${anteil} %${d.href ? " · " + esc(tx("Klick: Buchungen anzeigen")) : ""}</div>`;
     pa.addEventListener("mousemove", e => { pa.setAttribute("opacity", ".8"); tipShow(e, html); });
     pa.addEventListener("mouseleave", () => { pa.removeAttribute("opacity"); tipHide(); });
     if (d.href) pa.addEventListener("click", () => { location.href = d.href; });
@@ -79,7 +79,7 @@ function donut(host, daten, titel = "Ausgaben") {
     const farbe = FARBEN[i % FARBEN.length];
     const zeile = document.createElement(d.href ? "a" : "div");
     zeile.className = "dl" + (d.href ? " link" : "");
-    if (d.href) { zeile.href = d.href; zeile.title = "Buchungen dieser Kategorie anzeigen"; }
+    if (d.href) { zeile.href = d.href; zeile.title = tx("Buchungen dieser Kategorie anzeigen"); }
     zeile.innerHTML = `<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:${farbe}"></i>${esc(d.label)}</span>` +
       `<span style="font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(d.wert)} <span class="muted">${(d.wert / summe * 100).toFixed(0)} %</span></span>`;
     l.appendChild(zeile);
@@ -122,8 +122,8 @@ function balkenZeichnen(host, labels, serien, hoehe, opts) {
       hover[i].setAttribute("opacity", ".45");
       const zeilen = serien.map(s => ({s, v: s.werte[i]})).filter(z => z.v > 0).sort((a, b) => b.v - a.v);
       let html = `<div style="margin-bottom:4px"><b>${esc(lab)}</b></div>`;
-      html += zeilen.length ? zeilen.map(z => tipZeile(z.s.farbe, z.s.name, fmt2(z.v))).join("") : '<div class="muted">keine Werte</div>';
-      if (opts.summe && zeilen.length > 1) html += `<div class="tr sum"><span>Summe</span><b>${fmt2(zeilen.reduce((a, z) => a + z.v, 0))}</b></div>`;
+      html += zeilen.length ? zeilen.map(z => tipZeile(z.s.farbe, z.s.name, fmt2(z.v))).join("") : `<div class="muted">${esc(tx("keine Werte"))}</div>`;
+      if (opts.summe && zeilen.length > 1) html += `<div class="tr sum"><span>${esc(tx("Summe"))}</span><b>${fmt2(zeilen.reduce((a, z) => a + z.v, 0))}</b></div>`;
       tipShow(e, html);
     });
     hit.addEventListener("mouseleave", () => { hover[i].setAttribute("opacity", 0); tipHide(); });
@@ -136,7 +136,7 @@ function balkenZeichnen(host, labels, serien, hoehe, opts) {
 // serien: [{name, punkte:[{datum, saldo}], farbe}]
 function linien(host, serien, hoehe = 260) {
   const alle = serien.flatMap(s => s.punkte);
-  if (alle.length === 0) { host.innerHTML = '<p class="muted">Noch keine Stände vorhanden.</p>'; return; }
+  if (alle.length === 0) { host.innerHTML = `<p class="muted">${esc(tx("Noch keine Stände vorhanden."))}</p>`; return; }
   zeichne(host, h => linienZeichnen(h, serien, hoehe));
 }
 function linienZeichnen(host, serien, hoehe) {
@@ -155,7 +155,7 @@ function linienZeichnen(host, serien, hoehe) {
     el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, fmt(v));
   }
   [t0, t1].forEach((tt, i) => el("text", {x: i ? W - Rr : L, y: H - 8, "text-anchor": i ? "end" : "start"}, svg,
-    new Date(tt).toLocaleDateString("de-DE", {month: "short", year: "2-digit"})));
+    new Date(tt).toLocaleDateString(document.documentElement.lang === "de" ? "de-DE" : "en-GB", {month: "short", year: "2-digit"})));
   serien.forEach(s => {
     if (!s.punkte.length) return;
     el("polyline", {points: s.punkte.map(p => `${X(p.datum)},${Y(p.saldo)}`).join(" "), fill: "none", stroke: s.farbe, "stroke-width": 2.5, "pointer-events": "none"}, svg);
@@ -187,7 +187,7 @@ function linienZeichnen(host, serien, hoehe) {
 // --- Sankey (Geldfluss) -------------------------------------------------------------------------
 // data: {nodes:[{id,name,col,farbe,href}], links:[{s,t,wert,farbe}]}; Reihenfolge der Knoten = von oben nach unten
 function sankey(host, data, hoehe = 460) {
-  if (!data || !data.links.length) { host.innerHTML = '<p class="muted">Keine Daten vorhanden.</p>'; return; }
+  if (!data || !data.links.length) { host.innerHTML = `<p class="muted">${esc(tx("Keine Daten vorhanden."))}</p>`; return; }
   zeichne(host, h => sankeyZeichnen(h, data, hoehe));
 }
 // Schmale Bildschirme: Geldfluss als Liste (Quellen, dann Ziele mit Balken), statt eines gequetschten Diagramms
@@ -206,9 +206,9 @@ function sankeyListe(host, data) {
       ${balken ? `<div class="fl-b"><div style="width:${Math.max(1.5, v / total * 100)}%;background:${n.farbe}"></div></div>` : ""}</${tag}>`;
     return f;
   };
-  let h = '<div class="fluss"><h3>Woher</h3>';
+  let h = `<div class="fluss"><h3>${esc(tx("Woher"))}</h3>`;
   data.nodes.filter(n => n.col === 0).forEach(n => { h += zeile(n, wert[n.id], 0, false); });
-  h += `<div class="fl-sum"><span>Verfügbar</span><b>${fmt2(total)}</b></div><h3>Wohin</h3>`;
+  h += `<div class="fl-sum"><span>${esc(tx("Verfügbar"))}</span><b>${fmt2(total)}</b></div><h3>${esc(tx("Wohin"))}</h3>`;
   data.nodes.filter(n => n.col >= 2).forEach(n => { h += zeile(n, wert[n.id], n.col === 3 ? 18 : 0, true); });
   host.innerHTML = h + "</div>";
 }
@@ -226,12 +226,12 @@ function sankeyHandy(host, data, H) {
     else {
       inhalt.className = "fluss-scroll";
       const hinweis = document.createElement("div"); hinweis.className = "muted"; hinweis.style.cssText = "font-size:12px;margin-bottom:4px";
-      hinweis.textContent = "← seitlich wischen →";
+      hinweis.textContent = tx("← seitlich wischen →");
       const sc = document.createElement("div"); sc.className = "fluss-scroll-in"; inhalt.append(hinweis, sc);
       sankeyZeichnen(sc, data, H, 760);
     }
   };
-  [["diagramm", "Diagramm"], ["liste", "Liste"]].forEach(([m, t]) => {
+  [["diagramm", tx("Diagramm")], ["liste", tx("Liste")]].forEach(([m, t]) => {
     const a = document.createElement("a"); a.textContent = t; a.dataset.m = m; a.href = "#"; a.addEventListener("click", e => { e.preventDefault(); zeige(m); }); kopf.appendChild(a);
   });
   host.append(kopf, inhalt); zeige(modus);
@@ -269,14 +269,14 @@ function sankeyZeichnen(host, data, H, feste) {
       stroke: l.farbe, "stroke-width": l.w, opacity: 0.38}, svg);
     pa.addEventListener("mousemove", e => {
       pa.setAttribute("opacity", 0.7);
-      tipShow(e, tipZeile(l.farbe, `${l.s.name} → ${l.t.name}`, fmt2(l.wert)) + `<div class="muted">${prozent(l.wert)} von „${hub ? hub.name : "Gesamt"}“</div>`);
+      tipShow(e, tipZeile(l.farbe, `${l.s.name} → ${l.t.name}`, fmt2(l.wert)) + `<div class="muted">${esc(txf(tx("{p} von „{n}“"), {p: prozent(l.wert), n: hub ? hub.name : tx("Gesamt")}))}</div>`);
     });
     pa.addEventListener("mouseleave", () => { pa.setAttribute("opacity", 0.38); tipHide(); });
   });
   nodes.forEach(n => {
     const r = el("rect", {x: n.x, y: n.y, width: nw, height: n.h, rx: 2, fill: n.farbe, style: n.href ? "cursor:pointer" : ""}, svg);
     r.addEventListener("mousemove", e => tipShow(e, tipZeile(n.farbe, n.name, fmt2(n.wert)) +
-      `<div class="muted">${prozent(n.wert)}${n.href ? " · Klick: Buchungen anzeigen" : ""}</div>`));
+      `<div class="muted">${prozent(n.wert)}${n.href ? " · " + esc(tx("Klick: Buchungen anzeigen")) : ""}</div>`));
     r.addEventListener("mouseleave", tipHide);
     if (n.href) r.addEventListener("click", () => { location.href = n.href; });
   });

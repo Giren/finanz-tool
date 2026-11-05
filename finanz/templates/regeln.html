@@ -1,60 +1,60 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Regeln</h1>
-<p class="muted">Enthält eine Buchung das Stichwort im gewählten Feld, bekommt sie die Kategorie. Längere Stichworte gewinnen vor kürzeren. Optional setzt die Regel auch die Steuer-Art, dann landen passende Buchungen automatisch in der Steuer-Jahresliste (z. B. „spende“ → Spenden). Manuell gesetzte Kategorien, Töpfe und Steuer-Arten bleiben immer erhalten.</p>
+<h1>{{ _("Regeln") }}</h1>
+<p class="muted">{{ _("Enthält eine Buchung das Stichwort im gewählten Feld, bekommt sie die Kategorie. Längere Stichworte gewinnen vor kürzeren. Optional setzt die Regel auch die Steuer-Art, dann landen passende Buchungen automatisch in der Steuer-Jahresliste (z. B. „spende“ → Spenden). Manuell gesetzte Kategorien, Töpfe und Steuer-Arten bleiben immer erhalten.") }}</p>
 <div class="card" style="margin-bottom:16px">
   <form method="post" class="filter" style="margin:0">
-    <input name="stichwort" id="rs_st" placeholder="Stichwort, z. B. gehalt" required>
-    <label class="chk rs_g" title="Ohne Haken: Text darf Teil des Feldes sein. Mit Haken: das ganze Feld muss genau so lauten." style="display:none"><input type="checkbox" name="genau1" value="1"> genau</label>
-    <input name="stichwort2" id="rs_st2" placeholder="Verwendungszweck enthält …" style="display:none">
-    <label class="chk rs_g2" title="Ohne Haken: Text darf Teil des Feldes sein. Mit Haken: das ganze Feld muss genau so lauten." style="display:none"><input type="checkbox" name="genau2" value="1"> genau</label>
+    <input name="stichwort" id="rs_st" placeholder="{{ _("Stichwort, z. B. gehalt") }}" required>
+    <label class="chk rs_g" title="{{ _("Ohne Haken: Text darf Teil des Feldes sein. Mit Haken: das ganze Feld muss genau so lauten.") }}" style="display:none"><input type="checkbox" name="genau1" value="1"> {{ _("genau") }}</label>
+    <input name="stichwort2" id="rs_st2" placeholder="{{ _("Verwendungszweck enthält …") }}" style="display:none">
+    <label class="chk rs_g2" title="{{ _("Ohne Haken: Text darf Teil des Feldes sein. Mit Haken: das ganze Feld muss genau so lauten.") }}" style="display:none"><input type="checkbox" name="genau2" value="1"> {{ _("genau") }}</label>
     <select name="feld" id="rs_feld" onchange="feldWechsel()">
-      <option value="alle">Gegenpartei oder Zweck (enthält)</option>
-      <option value="gegenpartei">nur Gegenpartei</option>
-      <option value="zweck">nur Verwendungszweck</option>
-      <option value="kombi">Gegenpartei UND Verwendungszweck</option>
+      <option value="alle">{{ _("Gegenpartei oder Zweck (enthält)") }}</option>
+      <option value="gegenpartei">{{ _("nur Gegenpartei") }}</option>
+      <option value="zweck">{{ _("nur Verwendungszweck") }}</option>
+      <option value="kombi">{{ _("Gegenpartei UND Verwendungszweck") }}</option>
     </select>
-    <select name="kategorie">{% for k in kategorien|abc %}<option>{{ k }}</option>{% endfor %}</select>
-    {% if toepfe %}<select name="topf" title="Nur bei Kategorie Sparen"><option value="">Spartopf (optional)</option>{% for t in toepfe %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>{% endif %}
-    <select name="steuer" title="Optional: Buchung automatisch in die Steuer-Jahresliste aufnehmen"><option value="">Steuer: keine</option>{% for a in steuer_arten %}<option>{{ a }}</option>{% endfor %}</select>
-    <label class="chk" title="Sonst bleiben von Hand gesetzte Kategorien unverändert" style="white-space:normal"><input type="checkbox" name="ueberschreiben"> Von Hand gesetzte Buchungen überschreiben</label>
-    <button>Regel hinzufügen</button>
+    <select name="kategorie">{% for k in kategorien|abc %}<option value="{{ k }}">{{ k|kat }}</option>{% endfor %}</select>
+    {% if toepfe %}<select name="topf" title="{{ _("Nur bei Kategorie Sparen") }}"><option value="">{{ _("Spartopf (optional)") }}</option>{% for t in toepfe %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>{% endif %}
+    <select name="steuer" title="{{ _("Optional: Buchung automatisch in die Steuer-Jahresliste aufnehmen") }}"><option value="">{{ _("Steuer: keine") }}</option>{% for a in steuer_arten %}<option value="{{ a }}">{{ a|kat }}</option>{% endfor %}</select>
+    <label class="chk" title="{{ _("Sonst bleiben von Hand gesetzte Kategorien unverändert") }}" style="white-space:normal"><input type="checkbox" name="ueberschreiben"> {{ _("Von Hand gesetzte Buchungen überschreiben") }}</label>
+    <button>{{ _("Regel hinzufügen") }}</button>
   </form>
 </div>
 {% if dauer %}
 <details class="card" style="margin-bottom:16px" open>
-  <summary style="cursor:pointer"><b>Erkannte Daueraufträge</b> <span class="muted">({{ dauer|length }}) – regelmäßige Zahlungen ohne Regel</span></summary>
-  <p class="muted" style="margin:8px 0">Gleicher Betrag an dieselbe Gegenpartei, mindestens 3 Mal in gleichmäßigem Abstand. Wähle eine Kategorie und lege eine Regel an, dann werden alle Zahlungen dieser Art (auch künftige) zugeordnet.</p>
+  <summary style="cursor:pointer"><b>{{ _("Erkannte Daueraufträge") }}</b> <span class="muted">({{ dauer|length }}) – {{ _("regelmäßige Zahlungen ohne Regel") }}</span></summary>
+  <p class="muted" style="margin:8px 0">{{ _("Gleicher Betrag an dieselbe Gegenpartei, mindestens 3 Mal in gleichmäßigem Abstand. Wähle eine Kategorie und lege eine Regel an, dann werden alle Zahlungen dieser Art (auch künftige) zugeordnet.") }}</p>
   <table>
     {% for d in dauer %}<tr>
       <td>{{ d.name }}<br><span class="muted" style="font-size:13px">{{ d.zweck }}</span></td>
-      <td class="r {{ 'pos' if d.betrag>0 else 'neg' }}" style="white-space:nowrap">{{ d.betrag|eur }}<br><span class="muted" style="font-size:12px">{{ d.rhythmus }} · {{ d.anzahl }}×</span></td>
+      <td class="r {{ 'pos' if d.betrag>0 else 'neg' }}" style="white-space:nowrap">{{ d.betrag|eur }}<br><span class="muted" style="font-size:12px">{{ tr(d.rhythmus) }} · {{ d.anzahl }}×</span></td>
       <td><form method="post" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         <input type="hidden" name="stichwort" value="{{ d.st }}"><input type="hidden" name="feld" value="gegenpartei">
-        <select name="kategorie">{% for k in kategorien|abc %}<option {{ 'selected' if k==d.kat }}>{{ k }}</option>{% endfor %}</select>
-        <button class="sec" title="Regel: Gegenpartei enthält „{{ d.st }}“">Regel anlegen</button></form>
+        <select name="kategorie">{% for k in kategorien|abc %}<option value="{{ k }}" {{ 'selected' if k==d.kat }}>{{ k|kat }}</option>{% endfor %}</select>
+        <button class="sec" title="{{ _('Regel: Gegenpartei enthält „{x}“', x=d.st) }}">{{ _("Regel anlegen") }}</button></form>
         {% if d.st2 %}<form method="post" style="margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         <input type="hidden" name="stichwort" value="{{ d.st }}"><input type="hidden" name="stichwort2" value="{{ d.st2 }}"><input type="hidden" name="feld" value="kombi">
-        <select name="kategorie">{% for k in kategorien|abc %}<option {{ 'selected' if k==d.kat }}>{{ k }}</option>{% endfor %}</select>
-        <button class="sec" title="Nur wenn auch der Verwendungszweck „{{ d.st2 }}“ enthält">Nur mit Zweck „{{ d.st2[:24] }}“</button></form>{% endif %}</td>
+        <select name="kategorie">{% for k in kategorien|abc %}<option value="{{ k }}" {{ 'selected' if k==d.kat }}>{{ k|kat }}</option>{% endfor %}</select>
+        <button class="sec" title="{{ _('Nur wenn auch der Verwendungszweck „{x}“ enthält', x=d.st2) }}">{{ _('Nur mit Zweck „{x}“', x=d.st2[:24]) }}</button></form>{% endif %}</td>
     </tr>{% endfor %}
   </table>
 </details>
 {% endif %}
 <div class="card" style="margin-bottom:16px">
-  <h2 style="margin-top:0">Eigene Kategorien</h2>
-  <p class="muted" style="margin-top:0">Fehlt dir eine Kategorie? Lege sie hier an (zählt als Ausgabe). Danach kannst du sie bei Buchungen und in Regeln auswählen.</p>
-  <form method="post" action="{{ url_for('kategorie_neu') }}" class="filter" style="margin:0 0 10px"><input name="name" placeholder="Name, z. B. Haustiere" maxlength="40" required><button>Kategorie anlegen</button></form>
-  {% if eigene %}<div class="chips">{% for e in eigene %}<form method="post" action="{{ url_for('kategorie_loeschen') }}" style="display:inline"><span class="tag">{{ e }} <button class="linkbtn" name="name" value="{{ e }}" title="Kategorie löschen" onclick="return confirm('Kategorie „{{ e }}“ löschen?')">✕</button></span></form>{% endfor %}</div>{% endif %}
+  <h2 style="margin-top:0">{{ _("Eigene Kategorien") }}</h2>
+  <p class="muted" style="margin-top:0">{{ _("Fehlt dir eine Kategorie? Lege sie hier an (zählt als Ausgabe). Danach kannst du sie bei Buchungen und in Regeln auswählen.") }}</p>
+  <form method="post" action="{{ url_for('kategorie_neu') }}" class="filter" style="margin:0 0 10px"><input name="name" placeholder="{{ _("Name, z. B. Haustiere") }}" maxlength="40" required><button>{{ _("Kategorie anlegen") }}</button></form>
+  {% if eigene %}<div class="chips">{% for e in eigene %}<form method="post" action="{{ url_for('kategorie_loeschen') }}" style="display:inline"><span class="tag">{{ e }} <button class="linkbtn" name="name" value="{{ e }}" title="{{ _("Kategorie löschen") }}" onclick="return confirm({{ _js('Kategorie „{n}“ löschen?', n=e) }})">✕</button></span></form>{% endfor %}</div>{% endif %}
 </div>
 <div class="card">
 <table>
-  <tr><th>Stichwort</th><th>Feld</th><th>Kategorie</th><th>Steuer</th><th></th></tr>
+  <tr><th>{{ _("Stichwort") }}</th><th>{{ _("Feld") }}</th><th>{{ _("Kategorie") }}</th><th>{{ _("Steuer") }}</th><th></th></tr>
   {% for r in rows %}<tr><td>{{ regel_anzeige(r.stichwort, r.feld) }}</td>
-    <td class="muted">{{ {'alle':'Gegenpartei oder Zweck','gegenpartei':'Gegenpartei','zweck':'Verwendungszweck','kombi':'Gegenpartei + Zweck'}[r.feld] }}</td>
-    <td><span class="tag">{{ r.kategorie }}</span></td>
-    <td>{% if r.steuer %}<span class="tag">{{ r.steuer }}</span>{% endif %}</td>
-    <td class="r"><form method="post"><button class="sec" name="loeschen" value="{{ r.id }}">Löschen</button></form></td></tr>{% endfor %}
+    <td class="muted">{{ tr({'alle':'Gegenpartei oder Zweck','gegenpartei':'Gegenpartei','zweck':'Verwendungszweck','kombi':'Gegenpartei + Zweck'}[r.feld]) }}</td>
+    <td><span class="tag">{{ r.kategorie|kat }}</span></td>
+    <td>{% if r.steuer %}<span class="tag">{{ r.steuer|kat }}</span>{% endif %}</td>
+    <td class="r"><form method="post"><button class="sec" name="loeschen" value="{{ r.id }}">{{ _("Löschen") }}</button></form></td></tr>{% endfor %}
 </table>
 </div>
 {% endblock %}
@@ -63,7 +63,7 @@ function feldWechsel() {
   const k = document.getElementById("rs_feld").value === "kombi";
   const b = document.getElementById("rs_st2");
   b.style.display = k ? "" : "none"; b.required = k;
-  document.getElementById("rs_st").placeholder = k ? "Gegenpartei enthält …" : "Stichwort, z. B. gehalt";
+  document.getElementById("rs_st").placeholder = k ? {{ _('Gegenpartei enthält …')|tojson }} : {{ _('Stichwort, z. B. gehalt')|tojson }};
   const f = document.getElementById("rs_feld").value;
   document.querySelector(".rs_g").style.display = f === "alle" ? "none" : "";
   document.querySelector(".rs_g2").style.display = k ? "" : "none";

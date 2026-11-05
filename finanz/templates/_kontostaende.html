@@ -1,16 +1,16 @@
 <div class="card" style="margin-bottom:16px">
-  <h2>Kontostände <span class="muted" style="font-weight:400;font-size:13px">· Anfang = Stand vor den Buchungen des {{ lang_datum(von) }} (= Ende {{ lang_datum(vortag) }}), Ende = Stand am Abend des {{ lang_datum(bis_eff) }}</span></h2>
+  <h2>{{ _("Kontostände") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _('Anfang = Stand vor den Buchungen des {von} (= Ende {vortag}), Ende = Stand am Abend des {bis}', von=lang_datum(von), vortag=lang_datum(vortag), bis=lang_datum(bis_eff)) }}</span></h2>
   <table class="konten">
-    <tr><th>Konto</th><th class="r">Anfang<span class="dt"> {{ lang_datum(von) }}</span></th><th class="r">Ende<span class="dt"> {{ lang_datum(bis_eff) }}</span></th><th class="r">Änderung</th></tr>
+    <tr><th>{{ _("Konto") }}</th><th class="r">{{ _("Anfang") }}<span class="dt"> {{ lang_datum(von) }}</span></th><th class="r">{{ _("Ende") }}<span class="dt"> {{ lang_datum(bis_eff) }}</span></th><th class="r">{{ _("Änderung") }}</th></tr>
     {% for z in zeilen_k %}<tr>
       <td>{{ z.name }}</td>
-      <td class="r">{% if z.anfang is not none %}{{ z.anfang|eur }}{% if z.ha %}<br><span class="muted hint" style="font-size:12px">Stand {{ lang_datum(z.ha) }}</span>{% endif %}{% else %}<span class="muted">unbekannt</span>{% endif %}</td>
-      <td class="r">{% if z.ende is not none %}{{ z.ende|eur }}{% if z.he %}<br><span class="muted hint" style="font-size:12px">Stand {{ lang_datum(z.he) }}</span>{% endif %}{% else %}<span class="muted">unbekannt</span>{% endif %}</td>
+      <td class="r">{% if z.anfang is not none %}{{ z.anfang|eur }}{% if z.ha %}<br><span class="muted hint" style="font-size:12px">{{ _("Stand") }} {{ lang_datum(z.ha) }}</span>{% endif %}{% else %}<span class="muted">{{ _("unbekannt") }}</span>{% endif %}</td>
+      <td class="r">{% if z.ende is not none %}{{ z.ende|eur }}{% if z.he %}<br><span class="muted hint" style="font-size:12px">{{ _("Stand") }} {{ lang_datum(z.he) }}</span>{% endif %}{% else %}<span class="muted">{{ _("unbekannt") }}</span>{% endif %}</td>
       <td class="r {{ ('pos' if z.diff >= 0 else 'neg') if z.diff is not none }}">{% if z.diff is not none %}{{ ('+' if z.diff > 0.005 else '') ~ (z.diff|eur) }}{% else %}–{% endif %}</td>
     </tr>{% endfor %}
-    {% if gesamt %}<tr><td><b>Gesamtvermögen</b></td><td class="r"><b>{{ gesamt[0]|eur }}</b></td><td class="r"><b>{{ gesamt[1]|eur }}</b></td>
+    {% if gesamt %}<tr><td><b>{{ _("Gesamtvermögen") }}</b></td><td class="r"><b>{{ gesamt[0]|eur }}</b></td><td class="r"><b>{{ gesamt[1]|eur }}</b></td>
       <td class="r {{ 'pos' if gesamt[1] >= gesamt[0] else 'neg' }}"><b>{{ ('+' if gesamt[1]-gesamt[0] > 0.005 else '') ~ ((gesamt[1]-gesamt[0])|eur) }}</b></td></tr>{% endif %}
   </table>
-  <p class="muted" style="margin:10px 0 0;font-size:13px">Giro und Tagesgeld werden aus dem nächstliegenden Kontostand und den Buchungen berechnet. Beim Depot gilt der nächstgelegene Export-Stichtag, Kursgewinne sind also in der Veränderung enthalten. Stände fehlen, wenn für ein Konto noch kein Kontostand bekannt ist (Import der Umsatzliste).</p>
+  <p class="muted" style="margin:10px 0 0;font-size:13px">{{ _("Giro und Tagesgeld werden aus dem nächstliegenden Kontostand und den Buchungen berechnet. Beim Depot gilt der nächstgelegene Export-Stichtag, Kursgewinne sind also in der Veränderung enthalten. Stände fehlen, wenn für ein Konto noch kein Kontostand bekannt ist (Import der Umsatzliste).") }}</p>
 </div>
 

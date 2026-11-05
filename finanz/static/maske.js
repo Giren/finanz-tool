@@ -92,7 +92,7 @@
   function knopf() {
     const b = document.getElementById("maskBtn"); if (!b) return;
     b.setAttribute("aria-pressed", an ? "true" : "false");
-    b.textContent = an ? "👁‍🗨 Werte zeigen" : "👁 Werte verbergen";
+    b.textContent = tx(an ? "👁‍🗨 Werte zeigen" : "👁 Werte verbergen");
   }
   document.addEventListener("DOMContentLoaded", () => {
     if (stored()) an_();

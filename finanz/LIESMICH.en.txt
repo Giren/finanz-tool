@@ -1,7 +1,7 @@
 Finanzen lokal
 ==============
-This is the English version of LIESMICH.txt. The app's interface is in German, so labels are quoted in German,
-with an English translation in parentheses where it helps.
+This is the English version of LIESMICH.txt. The app's interface is available in German and English (since version 1.6.0).
+This text was written for the German interface, so labels are quoted in German, with an English translation in parentheses where it helps.
 
 Mac:     double-click start.command (the first time: right-click > Open)
 Windows: double-click start.bat
@@ -236,3 +236,7 @@ NEW IN VERSION 1.5.37
 
 NEW IN VERSION 1.5.38
 - Phone: The bar now shows only "Übersicht", "Auswertung", "Buchungen", and "☰ Menü". The menu opens a list of all other pages, "Werte verbergen", and log out.
+
+NEW IN VERSION 1.6.0
+- Languages: The app is now available in German and English. The button at the top right (in the menu on a phone, and on the login page) switches the language. Without a choice of your own, the app follows your browser language; with logins, the choice applies per person.
+- Categories and other fixed values stay stored in German internally and are only displayed translated, so existing data does not change. Your own entries (account names, custom categories, rules, notes) stay as you entered them. Amounts and dates keep the German format.
