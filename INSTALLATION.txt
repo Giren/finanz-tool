@@ -1,15 +1,32 @@
 Installation als Home-Assistant-Add-on (HAOS)
 =============================================
-1. Den ganzen Ordner "finanz" in den Add-on-Ordner von Home Assistant kopieren:
+SICHERHEIT: Ohne Passwort und ohne angelegte Personen hat die App keine Anmeldung und ist im ganzen Heimnetz erreichbar.
+Setze deshalb direkt nach der Installation ein Passwort oder lege in der App unter "Personen" Zugänge an.
+Die Verbindung ist unverschlüsselt (HTTP): Port 5055 nicht ins Internet freigeben, von unterwegs ein VPN wie WireGuard nutzen.
+
+1. Add-on-Quelle eintragen:
+   Home Assistant: Einstellungen > Add-ons (je nach Version "Apps") > Store > oben rechts Menü (drei Punkte) > "Repositories"
+   und diese Adresse hinzufügen: https://github.com/Giren/finanz-tool
+   Ohne GitHub-Anbindung: den Ordner "finanz" aus diesem Repository von Hand in den Add-on-Ordner kopieren.
    Variante A: Add-on "Samba share" installieren, im Netzwerk die Freigabe "addons" öffnen, Ordner "finanz" hineinkopieren.
    Variante B: Add-on "Advanced SSH & Web Terminal" (Protection-Mode aus) und per scp nach /addons/finanz kopieren.
-2. Home Assistant: Einstellungen > Add-ons > Add-on-Store > oben rechts Menü (drei Punkte) > "Nach Updates suchen"
-   (ggf. Seite neu laden). Unter "Lokale Add-ons" erscheint "Finanzen lokal".
-3. Installieren (der erste Bau dauert einige Minuten, besonders auf dem Pi), in der Konfiguration optional ein Passwort setzen,
-   Starten, "Beim Start des Systems starten" einschalten.
+   Danach im Store über das Menü "Nach Updates suchen". Das Add-on erscheint dann unter "Lokale Add-ons".
+2. "Finanzen lokal" im Store auswählen und installieren. Der erste Bau dauert einige Minuten, besonders auf dem Pi.
+3. In der Konfiguration ein Passwort setzen, starten und "Beim Start des Systems starten" einschalten.
 4. Im Browser öffnen: http://<IP von Home Assistant>:5055 und als Lesezeichen auf dem Handy speichern.
 5. Daten vom Mac: dort Import > "Datenbank herunterladen", hier Import > "Datenbank einspielen".
-Backup: Die Daten liegen im Add-on-Datenordner und sind in jedem Home-Assistant-Backup enthalten (Backup-Ziel z. B. ein NAS).
-Update der App (ab Version 1.1.0): in der App unter Import > Programm-Version die Datei "finanz-update.zip" hochladen.
-Die App startet danach selbst neu, Datenbank und Regeln bleiben unverändert. Kein Kopieren per Terminal mehr nötig.
-(Nur wenn sich Dockerfile/run.sh/config.yaml ändern, ist wieder das Kopieren des Ordners "finanz" nötig.)
+
+Backup
+------
+Die Daten liegen im Add-on-Datenordner und sind in jedem Home-Assistant-Backup enthalten (Backup-Ziel z. B. ein NAS).
+
+Update
+------
+Über den Store: Home Assistant zeigt ein Update an, sobald es eine neue Version gibt. Das Add-on wird dabei neu gebaut.
+
+Direkt in der App, ohne Neubau (ab Version 1.1.0, nur im Add-on und nur für Administratoren):
+1. ZIP-Datei besorgen, z. B. auf GitHub über "Code" > "Download ZIP". Es kann das ganze Repository sein.
+   Übernommen werden nur app.py, VERSION, templates/ und static/.
+2. In der App unter Import > Programm-Version die ZIP-Datei hochladen.
+3. Die App startet danach selbst neu, Datenbank und Regeln bleiben unverändert.
+Änderungen an Dockerfile, run.sh oder config.yaml kommen so nicht an. Dafür ist das Update über den Store nötig.

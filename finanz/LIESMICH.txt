@@ -63,7 +63,7 @@ starten; danach das Feld wieder leeren. (Ohne Add-on: Umgebungsvariable FINANZ_A
 BETRIEB AUF EINEM SERVER
 ------------------------
 Umgebungsvariablen: FINANZ_HOST (z. B. 0.0.0.0 fürs Heimnetz), FINANZ_PORT, FINANZ_DB, FINANZ_PASSWORT (optional, HTTP-Login).
-Home Assistant OS: siehe das separate Add-on-Paket (finanz-addon.zip). Datenbank-Umzug: Import > Datenbank einspielen.
+Home Assistant OS: siehe INSTALLATION.txt im Hauptordner des Repositories. Datenbank-Umzug: Import > Datenbank einspielen.
 Updates im Server-Betrieb: Import > Programm-Version > Update-ZIP hochladen (App startet selbst neu).
 Die Datenbank nicht auf ein Netzlaufwerk (SMB) legen, nur Sicherungen dorthin kopieren.
 

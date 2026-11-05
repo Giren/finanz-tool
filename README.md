@@ -5,10 +5,24 @@
 Lokale Finanzübersicht (Flask + SQLite), komplett ohne Cloud: Umsatzlisten (DKB, Volksbank, Sparkasse) und Depotexporte
 werden von Hand als CSV (Depot auch als PDF) importiert.
 
-- Als Home-Assistant-Add-on: siehe `INSTALLATION.txt` und `DOCS.md`.
-- Lokal am Rechner: `start.command` (Mac) bzw. `start.bat` (Windows), danach http://127.0.0.1:5055.
-- Änderungen pro Version: `LIESMICH.txt`.
+## Sicherheit
 
-Die englischen Fassungen liegen daneben: `README.en.md`, `DOCS.en.md`, `INSTALLATION.en.txt`, `LIESMICH.en.txt`.
+**Ohne Passwort und ohne angelegte Personen hat die App keine Anmeldung.** Als Home-Assistant-Add-on ist sie im ganzen Heimnetz erreichbar, und jeder dort kann deine Finanzdaten sehen. Setze deshalb direkt nach der Installation ein Passwort oder lege unter „Personen“ Zugänge an.
+
+Die Verbindung läuft unverschlüsselt über HTTP. Gib den Port 5055 daher nicht ins Internet frei, sondern nutze für den Zugriff von unterwegs ein VPN wie WireGuard.
+
+## Installation
+
+- **Als Home-Assistant-Add-on:** siehe [INSTALLATION.txt](INSTALLATION.txt).
+- **Lokal am Rechner:** Im Ordner `finanz` `start.command` (Mac) bzw. `start.bat` (Windows) starten, danach <http://127.0.0.1:5055> öffnen.
+
+## Dokumentation
+
+- Add-on-Kurzanleitung: [finanz/DOCS.md](finanz/DOCS.md)
+- Funktionen und Änderungen pro Version: [finanz/LIESMICH.txt](finanz/LIESMICH.txt)
 
 Die Daten (Datenbank, Sicherungen, `secret.key`) liegen außerhalb des Codes und gehören nicht ins Repository.
+
+## Lizenz
+
+[MIT](LICENSE)

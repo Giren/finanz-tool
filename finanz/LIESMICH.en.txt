@@ -71,7 +71,7 @@ RUNNING ON A SERVER
 -------------------
 Environment variables: FINANZ_HOST (for example 0.0.0.0 for your home network), FINANZ_PORT, FINANZ_DB, FINANZ_PASSWORT
 (optional, HTTP login).
-Home Assistant OS: see the separate add-on package (finanz-addon.zip). Moving the database: Import > "Datenbank einspielen".
+Home Assistant OS: see INSTALLATION.en.txt in the repository's main folder. Moving the database: Import > "Datenbank einspielen".
 Updates when running on a server: Import > "Programm-Version" > upload the update ZIP (the app restarts by itself).
 Do not store the database on a network drive (SMB); only copy backups there.
 
