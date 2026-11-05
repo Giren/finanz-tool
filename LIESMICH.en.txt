@@ -1,0 +1,238 @@
+Finanzen lokal
+==============
+This is the English version of LIESMICH.txt. The app's interface is in German, so labels are quoted in German,
+with an English translation in parentheses where it helps.
+
+Mac:     double-click start.command (the first time: right-click > Open)
+Windows: double-click start.bat
+Requirement: Python 3. On first start, Flask is installed automatically into a local folder (venv).
+The app opens in your browser: http://127.0.0.1:5055
+
+Workflow: export a DKB CSV > Import > review transactions > create rules > overview.
+Upload transaction lists (checking, savings) and securities account exports under "Import". The app detects securities
+account files by itself. Each securities account export is a snapshot on a given date and builds up the history; checking
+and savings balances are calculated backwards from the account balance and transactions.
+
+SAVINGS POTS ("SPARTÖPFE")
+--------------------------
+Under "Spartöpfe" you create pots (for example house, clothing, emergency fund), choose the account (default: savings
+account, "Tagesgeld") and optionally set a target and starting balance. Add further savings accounts (for example one belonging
+to another person) under "Import".
+Pots are filled through the transactions on the SAVINGS ACCOUNT: a standing order with the reference "Haus" > a rule
+(reference contains "haus" > "Sparen" > pot "Haus") or using the dropdown under "Buchungen" (transactions).
+This requires the savings account's transaction list to be imported. Manual deposits and withdrawals also work.
+
+OVERVIEW ("ÜBERSICHT"): PAYDAY TO PAYDAY
+----------------------------------------
+By default, the overview calculates from one salary payment to the next (you can switch to calendar month at the top).
+For this, the salary payment must have the category "Gehalt" (for example a rule with counterparty = your employer).
+Several salary payments within 10 days (for example a bonus) count toward the same period.
+
+ANALYSIS ("AUSWERTUNG")
+-----------------------
+The "Auswertung" page shows the same figures as the overview, but across several periods: for the entire time range
+or for one year (dropdown, default = current year). In "Gehalt zu Gehalt" (payday to payday) mode, the periods counted are those
+that begin in the selected year; in "Kalendermonat" (calendar month) mode, it is the calendar year. The largest individual
+expenses are listed at the bottom.
+
+MONEY FLOW (SANKEY) AND SAVINGS IN DETAIL
+-----------------------------------------
+The overview and analysis show a money flow diagram: on the left the sources (salary, refunds, and if applicable credit from
+the previous period), in the middle "Verfügbar" (available), on the right the expense categories, "Sparen" (savings) and "Bleibt
+auf dem Konto" (stays in the account). If a period is negative, "Guthaben aus Vorperiode" (credit from previous period) appears
+as a source. Click a target to see its transactions; hover to see the amounts.
+The split of "Sparen" across savings pots only appears if it adds up exactly (no reversals or transactions without a pot).
+The "Gespart" (saved) card is clickable. Below it, "Sparen im Detail" lists all inflows and outflows: booked to the savings or
+securities account, back to the checking account, net, and per pot.
+"Veränderung Girokonto" (change in checking account) = income - expenses - saved = the change in the account balance during the
+period (not the balance itself); the opening -> closing balance is shown below it.
+
+MONTHS (MONTH-END SUMMARY, "MONATE")
+------------------------------------
+Under "Monate" you choose any calendar month (dropdown or arrows). At the top are the balances of all accounts at the start of
+the month (before the transactions of the 1st) and at the end of the month, with the change and total assets. Below that:
+income, expenses, saved, money flow (Sankey), categories, and the month's savings transactions.
+Checking and savings balances are calculated from known balances and transactions; for the securities account, the next
+export date applies.
+
+PEOPLE AND ACCOUNTS ("PERSONEN")
+--------------------------------
+Under "Personen" (administrators only), you create people with a name and their own password and assign accounts to them.
+An account can be assigned to several people (joint account). Each person sees only their own accounts: overview,
+analysis, months, transactions, assets, savings pots, import, and export apply only to those accounts.
+Initial setup: The first time you open "Personen", you create the first person. They become the administrator, receive all
+existing accounts, and are logged in right away; from then on, everyone needs a login. New accounts (import) automatically
+belong to the person who creates them. Rules (keyword -> category) apply to everyone. Only administrators can back up or restore
+the database and install updates. Each person can change their password under their name at the top right.
+Forgotten password (administrator): in the add-on, enter reset:NEWPASSWORD in the "Passwort" field and restart the app;
+then clear the field again. (Without the add-on: set the environment variable FINANZ_ADMIN_RESET at startup.)
+
+RUNNING ON A SERVER
+-------------------
+Environment variables: FINANZ_HOST (for example 0.0.0.0 for your home network), FINANZ_PORT, FINANZ_DB, FINANZ_PASSWORT
+(optional, HTTP login).
+Home Assistant OS: see the separate add-on package (finanz-addon.zip). Moving the database: Import > "Datenbank einspielen".
+Updates when running on a server: Import > "Programm-Version" > upload the update ZIP (the app restarts by itself).
+Do not store the database on a network drive (SMB); only copy backups there.
+
+macOS NOTE: If start.command is blocked, run this once in the folder:
+  xattr -dr com.apple.quarantine . && chmod +x start.command
+
+NEW IN VERSION 1.5.12 - 1.5.14
+------------------------------
+- Rule preview warns about transactions to your own accounts (they follow the account setting, not the rule).
+- Fix: "Von Hand gesetzte ueberschreiben" (overwrite manually set) no longer removes a manual setting on transactions to your own accounts.
+- Savings pots: per account under Import -> Konten, "fuer Spartoepfe nutzen" (use for savings pots). Default: savings accounts
+  not marked as house accounts. Only these accounts appear for new pots, in the "Sparbuchungen ohne Topf" (savings
+  transactions without a pot) notice, and with pot selection in the transactions.
+
+NEW IN VERSION 1.5.11
+---------------------
+- Rules: checkbox "Von Hand gesetzte Buchungen ueberschreiben" (overwrite manually set transactions), in the rule dialog under
+  "Buchungen" and on the "Regeln" page. Affects only transactions matching the new rule; split transactions stay as they are.
+- Update and database upload use a file type filter again (.zip or .db).
+
+NEW IN VERSION 1.5.9
+--------------------
+- Transactions: multiple selection with checkboxes (Shift-click selects a range, the header checkbox selects all).
+  For the selection: set a category, set or remove a tax type, apply the same split
+  (fixed amounts; the last part receives the remainder for each transaction).
+
+NEW IN VERSION 1.5.8
+--------------------
+- "Werte verbergen" (hide values) button at the top right: blurs all amounts, percentages, and key figures
+  (including in charts and tooltips), for example when showing the app to others. Stays active when changing pages.
+- Update and database upload: file selection without a type filter (no more grayed-out window).
+
+NEW IN VERSION 1.5.5 - 1.5.7
+----------------------------
+- Emergency fund: shows the periods counted; you can set your own monthly value ("Vermögen" tab).
+- House: suggestions for special repayments can be declined with "Nein".
+- Splitting transactions: "Aufteilen" (split) button per transaction (for example installment + special repayment); the total stays
+  the same, and "Teilung" (split) undoes it. Importing again does not create the transaction twice.
+
+NEW IN VERSION 1.5.4
+--------------------
+- Fixed costs: "Keine Fixkosten" (not fixed costs) button per row (for example a settlement payment to a partner); hidden rows
+  are listed at the bottom and can be shown again.
+- Custom categories: "Regeln" tab -> "Eigene Kategorien" (counts as an expense).
+- Gap check: "Ist so - bestaetigen" (confirm as correct) permanently hides a notice (it can be shown again).
+- Import page: log no longer overflows; accounts are shown in separate boxes.
+
+NEW IN VERSION 1.5.3
+--------------------
+Loans are created automatically: When you import the Volksbank CSV of an account of type "Darlehen" (loan), the app creates the
+loan in the "Haus" tab by itself (loan amount and start from the transactions, installment from the repayment transactions,
+remaining debt from the balance, special repayments from the credits; a regular "Sondertilgung monatlich" (monthly special
+repayment) is detected and carried forward in the plan). Only the interest rate and the fixed-rate period/follow-up rate must be
+entered by hand (until then, the notice "Sollzins fehlt" (interest rate missing) appears). For an account that is already
+imported: "Haus" tab -> "Darlehen aus Buchungen anlegen" (create loan from transactions).
+
+NEW IN VERSION 1.5
+------------------
+HOUSE: Accounts with the "Haus-Konto" (house account) checkbox (Import > Konten; an account named Baukonto, a construction account,
+  is marked automatically during the update) appear in the "Haus" tab: balance and history, expenses by category, deposits, latest transactions.
+LOAN: Enter the amount, interest rate, installment (or initial repayment rate), first installment, fixed-rate period, and follow-up rate. The app calculates
+  the remaining debt, a repayment plan by year, the end of the term, interest, and the remaining debt at the end of the fixed-rate period. Special repayments (which can
+  also be taken over from transactions) and remaining debt figures from the bank statement are taken into account; "Was wäre wenn" (what if) shows the savings from a special repayment.
+LOAN ACCOUNT: Under Import > "Konto hinzufügen" (add account), choose the type "Darlehen", import the bank's CSV into it (Volksbank format; amounts with S/H are understood),
+  and select the account for the loan in the "Haus" tab. The bank's balance then counts as the remaining debt, and the plan calculates forward from there.
+SHARES: In the "Haus" tab, enter ownership % and loan % per person (optionally the property value): remaining debt, installment, balance, and equity per person.
+INCLUDE IN CALCULATIONS: Under Personen > "Konten zuordnen" (assign accounts), there are two checkboxes per person and account: "sehen" (see) and "mitrechnen" (include in the overview,
+  analysis, and assets). House accounts are not included there by default.
+
+NEW IN VERSION 1.4
+------------------
+VOLKSBANK IMPORT: Volksbank CSV exports (header row "Bezeichnung Auftragskonto;...") are detected automatically. The account balance
+  ("Saldo nach Buchung") and the account's IBAN are taken over; choosing the wrong account gives an error message instead of incorrect transactions.
+ANALYSIS: Months and analysis are now one tab with a switch for "Monat | Jahr | Gesamt" (month, year, all; default: current month);
+  account balances appear in all views.
+RULES: A rule can also set the tax type (for example "spende" -> "Spenden", donations); those transactions automatically appear in the tax list.
+MENU: "Regeln", "Import", and "Personen" are set apart on the right.
+
+NEW IN VERSION 1.3
+------------------
+TRANSFERS: Under Import > Konten, enter the IBAN for each account and choose how a transfer to this account counts:
+  "Sparen" (savings; savings or securities account), expense in "Wohnen & Kredit" (housing and loans; for example a construction account), or a pure transfer (not counted).
+  Then import the checking account's transaction lists once more: the IBANs are filled in and transfers are detected.
+IMPORT LOG: Every import appears in the log and can be removed again with "Rückgängig" (undo).
+GAP CHECK: Warns if account balances do not match the transactions or if periods without transactions stand out.
+FIXED COSTS: Recurring payments are detected automatically (monthly to yearly), with price increases and next due date.
+TAX: Under "Buchungen", choose a tax type per row; "Steuer" shows the annual list with totals, notes, and CSV export.
+SETTLEMENT ("AUSGLEICH"): Two people share common categories according to a factor (adjustable, also per month). "Für den anderen" (for the other person)
+  is offset directly. From the 1st of the following month, the amount appears on the overview; "bezahlt" (paid) freezes the month.
+  Only checking accounts that belong to exactly one of the two people count (joint accounts such as a construction account do not).
+APP ICON: In your phone's browser, choose "Add to Home Screen"; the app then starts like a normal app.
+
+DUPLICATE TRANSACTIONS
+----------------------
+The CSV file is authoritative: If an identical row appears several times in the file, all of them are imported. When importing
+again (even for a longer period), existing transactions are detected and skipped.
+
+YOUR DATA
+---------
+Everything (transactions, rules, balances) is in ONE file: daten/finanzen.db
+The ZIP file contains no data. At startup, the app also creates one copy per day in daten/backup
+(the last 14 are kept). You can also download the database under "Import".
+Different location, for example a network drive: set the environment variable FINANZ_DB=/path/finanzen.db.
+
+UPDATING TO A NEW VERSION
+-------------------------
+1. Quit the app.
+2. Unpack the new ZIP and copy the files into the existing folder (overwrite).
+   Do NOT delete or replace the "daten" folder (or "venv").
+   Alternatively: unpack into a new folder and copy the old "daten" folder into it.
+3. Start the app. New tables and columns are added automatically; rules and transactions are kept.
+
+NEW IN VERSION 1.5.15 - 1.5.19
+- Transfers from or to a house account (construction account, loan) automatically count as "Wohnen & Kredit" (checking account side, fixed costs) or "Umbuchung" (transfer; house account side).
+- House accounts no longer appear in savings pots (setting "für Spartöpfe nutzen" per account).
+- Savings pot assignment is independent of the category.
+- Savings pots: per account, links "alle Buchungen" (all transactions) and "Buchungen ohne Topf" (transactions without a pot); the list of assigned transactions shows up to 300.
+
+NEW IN VERSION 1.5.20
+- Transactions on house accounts (construction account, loan) no longer appear in the normal transaction list, only on the "Haus" page (links there: "Alle Buchungen ansehen", view all transactions).
+
+NEW IN VERSION 1.5.21
+- Savings pots simplified: They only divide up the current balance of the savings account. Transactions are no longer assigned to a pot (the selection in transactions and rules is gone).
+- The amount per pot is entered directly ("Bearbeiten", edit) or adjusted using "Einzahlung / Entnahme manuell" (manual deposit/withdrawal). Previous balances are taken over once as the amount.
+
+NEW IN VERSION 1.5.22
+- Import of DKB securities account statements as PDF (page with "Nominale / Wertpapierinformationen / Kurs / Kurswert"). Upload them under "Import", the same way as the CSV.
+- For this, the add-on needs the pdftotext program (poppler-utils package). This does NOT work through an update ZIP; it requires rebuilding the add-on once with the new Dockerfile (finanz-addon.zip). Without it, a notice appears when uploading a PDF; CSV imports keep working.
+
+NEW IN VERSION 1.5.24
+- Securities account chart: "Eingesetzt" (invested) is now only shown for dates on which the purchase value is known for ALL positions (previously an incorrect partial total, for example after a PDF import). "Eingesetzt" means: number of units x purchase price from the securities account export, not entered by hand.
+
+NEW IN VERSION 1.5.25
+- New "Bargeld" (cash) page: add cash by hand (for example a withdrawal) or deduct it (cash payment with a category). When adding cash, you can assign a payment from the checking account; it then counts as a transfer (not as an expense twice). The cash account is created automatically with the first entry and is included in assets.
+
+NEW IN VERSION 1.5.26 - 1.5.30
+- "Bargeld" page (next to "Buchungen"); import log and accounts can be collapsed.
+- Import of Sparkasse transaction lists (CSV with "Auftragskonto", "Beguenstigter/Zahlungspflichtiger"). Pending transactions are skipped. The file contains no balance: enter the current balance once under "Vermögen".
+
+NEW IN VERSION 1.5.31
+- Assets: Accounts without a balance show an entry field directly in their tile. When importing without a balance (for example Sparkasse), a notice appears.
+
+NEW IN VERSION 1.5.32
+- Settlement: "Freizeit / Shopping" (leisure/shopping) is no longer an option and is removed from existing settings; "Gemeinsame Freizeit" (shared leisure) remains.
+
+NEW IN VERSION 1.5.33
+- Categories are sorted alphabetically in all selection lists.
+- Rules: new type "Gegenpartei UND Verwendungszweck" (counterparty AND reference; both texts must be present). The rule dialog on a transaction has two fields (counterparty/reference) with suggestions to tap; one field = only that field, both = combined.
+- "Regeln" page: "Erkannte Daueraufträge" (detected standing orders; same amount, same counterparty, regularly at least 3 times, no rule yet) with a category selection and a "Regel anlegen" (create rule) button.
+
+NEW IN VERSION 1.5.34
+- Rules: For each text you can choose "enthält" (contains) or "ist genau" (is exactly), for example reference exactly "Urlaub", but not "Urlaub Sonderzahlung". Available in the rule dialog on the transaction and in the rule form. Exact rules take priority over "contains" rules.
+
+NEW IN VERSION 1.5.35
+- Navigation tidied up: "Übersicht", "Auswertung", "Buchungen", "Fixkosten", and ("Ausgleich") stay at the top; "Vermögen" (with "Spartöpfe", "Bargeld", "Haus") and "Mehr" ("Steuer", "Regeln", "Import", "Personen") are dropdown menus. On a phone, everything stays in one swipeable row.
+
+NEW IN VERSION 1.5.36
+- Settlement: Cash transactions are included (they count for the person who owns the cash account). The page opens on the current month instead of the previous month.
+
+NEW IN VERSION 1.5.37
+- Phone: All menu items (including "Vermögen", "Spartöpfe", "Bargeld", "Haus", "Steuer", "Regeln", "Import") are back in the swipeable bar; the dropdown menus only exist on a computer.
+
+NEW IN VERSION 1.5.38
+- Phone: The bar now shows only "Übersicht", "Auswertung", "Buchungen", and "☰ Menü". The menu opens a list of all other pages, "Werte verbergen", and log out.

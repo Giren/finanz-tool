@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Bargeld</h1>
+<p class="muted">Hier führst du Bargeld von Hand: <b>Zubuchen</b>, wenn du Geld abgehoben hast, <b>Abbuchen</b>, wenn du bar bezahlt hast. Bei einer Zubuchung kannst du die Zahlung vom Girokonto zuweisen – sie zählt dann als Umbuchung und nicht doppelt als Ausgabe.</p>
+
+<div class="row">
+  <div class="card kpi"><div class="l">Bargeld aktuell</div><div class="v">{{ stand|eur }}</div></div>
+  <div class="card" style="min-width:300px;max-width:460px">
+    <h2 style="margin-top:0">Neue Buchung</h2>
+    <form method="post" style="display:grid;gap:8px" id="bform">
+      <input type="hidden" name="aktion" value="buchen">
+      <div style="display:flex;gap:14px">
+        <label class="chk"><input type="radio" name="art" value="zu" checked onchange="artWechsel()"> Zubuchen (+)</label>
+        <label class="chk"><input type="radio" name="art" value="ab" onchange="artWechsel()"> Abbuchen (−)</label>
+      </div>
+      <label id="girobox">Zahlung vom Girokonto zuweisen (Umbuchung)<br>
+        <select name="giro" id="giro" style="width:100%" onchange="giroWahl()">
+          <option value="">– keine –</option>
+          {% for b in giro_buchungen %}<option value="{{ b.id }}" data-betrag="{{ ('%.2f'|format(-b.betrag)).replace('.', ',') }}" data-datum="{{ b.datum }}" data-text="{{ (b.gegenpartei or b.zweck or '')[:40] }}">{{ lang_datum(b.datum) }} · {{ (b.gegenpartei or b.zweck or '')[:30] }} · {{ b.betrag|eur }}{% if b.kategorie == 'Umbuchung' %} (schon Umbuchung){% endif %}</option>{% endfor %}
+        </select></label>
+      <input type="date" name="datum" id="datum" value="{{ heute }}" required>
+      <input name="betrag" id="betrag" placeholder="Betrag, z. B. 50 oder 12,50">
+      <input name="text" id="text" placeholder="Beschreibung (optional)">
+      <label id="katbox">Kategorie<br>
+        <select name="kategorie" style="width:100%">{% for k in kategorien|abc %}<option {{ 'selected' if k=='Sonstiges' }}>{{ k }}</option>{% endfor %}</select></label>
+      <button>Buchen</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Buchungen</h2>
+  {% if rows %}
+  <table>
+    {% for b in rows %}<tr><td style="white-space:nowrap">{{ lang_datum(b.datum) }}</td>
+      <td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.kategorie }}{% if b.verknuepft %} · mit Girokonto verknüpft{% endif %}</span></td>
+      <td class="r {{ 'pos' if b.betrag>0 else 'neg' }}">{{ b.betrag|eur }}</td>
+      <td><form method="post" onsubmit="return confirm('Buchung löschen?{{ ' Die Umbuchung auf dem Girokonto wird wieder normal kategorisiert.' if b.verknuepft }}')"><input type="hidden" name="aktion" value="loeschen"><input type="hidden" name="id" value="{{ b.id }}"><button class="sec" title="Löschen">✕</button></form></td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted" style="margin:0">Noch keine Bargeld-Buchungen.</p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function art() { return document.querySelector('input[name=art]:checked').value; }
+function artWechsel() {
+  const zu = art() === "zu";
+  document.getElementById("girobox").style.display = zu ? "block" : "none";
+  document.getElementById("katbox").style.display = (zu && document.getElementById("giro").value) ? "none" : "block";
+  if (!zu) document.getElementById("giro").value = "";
+}
+function giroWahl() {
+  const o = document.getElementById("giro").selectedOptions[0];
+  if (o && o.value) {
+    document.getElementById("betrag").value = o.dataset.betrag;
+    document.getElementById("datum").value = o.dataset.datum;
+    document.getElementById("text").value = "Abhebung: " + o.dataset.text;
+  }
+  artWechsel();
+}
+artWechsel();
+</script>
+{% endblock %}

@@ -1,0 +1,301 @@
+// Kleine SVG-Diagramme ohne externe Bibliothek (läuft offline).
+const FARBEN = ["--c1","--c2","--c3","--c4","--c5","--c6","--c7","--c8","--c9","--c10"].map(v => `var(${v})`);
+const NS = "http://www.w3.org/2000/svg";
+const fmt = v => v.toLocaleString("de-DE", {maximumFractionDigits: 0}) + " €";
+const fmt2 = v => v.toLocaleString("de-DE", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " €";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function legende(host, items) {
+  const d = document.createElement("div"); d.className = "legend";
+  items.forEach(([farbe, text]) => { d.innerHTML += `<span><i style="background:${farbe}"></i>${esc(text)}</span>`; });
+  host.appendChild(d);
+}
+
+// --- Tooltip (eigener, sofort sichtbar, mit exakten Beträgen) ---------------------------------
+let TIP = null;
+function tipShow(e, html) {
+  if (!TIP) { TIP = document.createElement("div"); TIP.className = "tip"; document.body.appendChild(TIP); }
+  TIP.innerHTML = html; TIP.style.display = "block";
+  const pad = 14, r = TIP.getBoundingClientRect();
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+  TIP.style.left = Math.max(4, x) + "px"; TIP.style.top = Math.max(4, y) + "px";
+}
+function tipHide() { if (TIP) TIP.style.display = "none"; }
+const tipZeile = (farbe, name, wert) =>
+  `<div class="tr"><span><i style="background:${farbe}"></i>${esc(name)}</span><b>${wert}</b></div>`;
+
+// --- Neu zeichnen bei Größenänderung ----------------------------------------------------------
+const REG = [];
+function zeichne(host, fn) {
+  host._fn = fn; if (!REG.includes(host)) REG.push(host);
+  host.innerHTML = ""; host._w = host.clientWidth; fn(host);
+}
+let _rt;
+addEventListener("resize", () => {
+  clearTimeout(_rt);
+  _rt = setTimeout(() => REG.forEach(h => { if (h.isConnected && h._w !== h.clientWidth) { tipHide(); h._w = h.clientWidth; h.innerHTML = ""; h._fn(h); } }), 150);
+});
+
+// --- Donut ------------------------------------------------------------------------------------
+// daten: [{label, wert, href?}]  – mit href sind Segment und Legendeneintrag anklickbar
+function donut(host, daten, titel = "Ausgaben") {
+  host.innerHTML = "";
+  const summe = daten.reduce((a, d) => a + d.wert, 0);
+  if (!summe) { host.innerHTML = '<p class="muted">Keine Daten vorhanden.</p>'; return; }
+  const svg = el("svg", {viewBox: "0 0 220 220", width: 220, height: 220, class: "chart"}, null);
+  const R = 90, r = 56, cx = 110, cy = 110;
+  let w0 = -Math.PI / 2;
+  daten.forEach((d, i) => {
+    const farbe = FARBEN[i % FARBEN.length], anteil = (d.wert / summe * 100).toFixed(1).replace(".", ",");
+    const w = d.wert / summe * Math.PI * 2 - (daten.length > 1 ? 0.01 : 0);
+    const w1 = w0 + w, gross = w > Math.PI ? 1 : 0;
+    const p = (rad, a) => [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
+    const [x0, y0] = p(R, w0), [x1, y1] = p(R, w1), [x2, y2] = p(r, w1), [x3, y3] = p(r, w0);
+    const path = daten.length === 1
+      ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} L ${cx - 0.01} ${cy - r} A ${r} ${r} 0 1 0 ${cx} ${cy - r} Z`
+      : `M ${x0} ${y0} A ${R} ${R} 0 ${gross} 1 ${x1} ${y1} L ${x2} ${y2} A ${r} ${r} 0 ${gross} 0 ${x3} ${y3} Z`;
+    const pa = el("path", {d: path, fill: farbe, style: d.href ? "cursor:pointer" : ""}, svg);
+    const html = tipZeile(farbe, d.label, fmt2(d.wert)) + `<div class="muted">${anteil} %${d.href ? " · Klick: Buchungen anzeigen" : ""}</div>`;
+    pa.addEventListener("mousemove", e => { pa.setAttribute("opacity", ".8"); tipShow(e, html); });
+    pa.addEventListener("mouseleave", () => { pa.removeAttribute("opacity"); tipHide(); });
+    if (d.href) pa.addEventListener("click", () => { location.href = d.href; });
+    w0 += d.wert / summe * Math.PI * 2;
+  });
+  el("text", {x: cx, y: cy - 2, "text-anchor": "middle", style: "font-size:18px;font-weight:700;fill:var(--text);pointer-events:none"}, svg, fmt(summe));
+  el("text", {x: cx, y: cy + 16, "text-anchor": "middle", style: "pointer-events:none"}, svg, titel);
+  const wrap = document.createElement("div"); wrap.style.cssText = "display:flex;gap:20px;align-items:center;flex-wrap:wrap";
+  wrap.appendChild(svg);
+  const l = document.createElement("div"); l.style.minWidth = "200px"; l.style.flex = "1";
+  daten.forEach((d, i) => {
+    const farbe = FARBEN[i % FARBEN.length];
+    const zeile = document.createElement(d.href ? "a" : "div");
+    zeile.className = "dl" + (d.href ? " link" : "");
+    if (d.href) { zeile.href = d.href; zeile.title = "Buchungen dieser Kategorie anzeigen"; }
+    zeile.innerHTML = `<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:${farbe}"></i>${esc(d.label)}</span>` +
+      `<span style="font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(d.wert)} <span class="muted">${(d.wert / summe * 100).toFixed(0)} %</span></span>`;
+    l.appendChild(zeile);
+  });
+  wrap.appendChild(l); host.appendChild(wrap);
+}
+
+// --- Gruppierte Balken ------------------------------------------------------------------------
+// serien: [{name, werte, farbe}]; opts.summe: Summe im Tooltip zeigen
+function balken(host, labels, serien, hoehe = 240, opts = {}) {
+  zeichne(host, h => balkenZeichnen(h, labels, serien, hoehe, opts));
+}
+function balkenZeichnen(host, labels, serien, hoehe, opts) {
+  const W = Math.max(300, host.clientWidth || 640), H = hoehe, L = 62, B = 26, T = 10, Rr = 8;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "chart", style: "max-width:100%"}, null);
+  const max = Math.max(1, ...serien.flatMap(s => s.werte)) * 1.1;
+  const ph = H - B - T, pw = W - L - Rr;
+  for (let i = 0; i <= 4; i++) {
+    const y = T + ph - ph * i / 4;
+    el("line", {x1: L, x2: W - Rr, y1: y, y2: y, stroke: "var(--line)"}, svg);
+    el("text", {x: L - 6, y: y + 4, "text-anchor": "end"}, svg, fmt(max * i / 4));
+  }
+  const gw = pw / labels.length, bw = Math.max(3, Math.min(26, gw * 0.8 / serien.length));
+  const schritt = Math.max(1, Math.ceil(62 / gw));
+  const hover = labels.map((_, i) => el("rect", {x: L + gw * i, y: T, width: gw, height: ph, fill: "var(--line)", opacity: 0}, svg));
+  labels.forEach((lab, i) => {
+    const x0 = L + gw * i + (gw - bw * serien.length) / 2;
+    serien.forEach((s, j) => {
+      const hh = s.werte[i] / max * ph;
+      el("rect", {x: x0 + j * bw, y: T + ph - hh, width: Math.max(1, bw - 2), height: Math.max(0, hh), rx: 2, fill: s.farbe, "pointer-events": "none"}, svg);
+    });
+    if (i % schritt === 0) {
+      const cx = L + gw * i + gw / 2, rand = cx > W - 32 ? "end" : cx < L + 20 ? "start" : "middle";
+      el("text", {x: rand === "end" ? W - 2 : rand === "start" ? L : cx, y: H - 8, "text-anchor": rand, style: "pointer-events:none"}, svg, lab);
+    }
+  });
+  labels.forEach((lab, i) => {
+    const hit = el("rect", {x: L + gw * i, y: T, width: gw, height: ph, fill: "transparent"}, svg);
+    hit.addEventListener("mousemove", e => {
+      hover[i].setAttribute("opacity", ".45");
+      const zeilen = serien.map(s => ({s, v: s.werte[i]})).filter(z => z.v > 0).sort((a, b) => b.v - a.v);
+      let html = `<div style="margin-bottom:4px"><b>${esc(lab)}</b></div>`;
+      html += zeilen.length ? zeilen.map(z => tipZeile(z.s.farbe, z.s.name, fmt2(z.v))).join("") : '<div class="muted">keine Werte</div>';
+      if (opts.summe && zeilen.length > 1) html += `<div class="tr sum"><span>Summe</span><b>${fmt2(zeilen.reduce((a, z) => a + z.v, 0))}</b></div>`;
+      tipShow(e, html);
+    });
+    hit.addEventListener("mouseleave", () => { hover[i].setAttribute("opacity", 0); tipHide(); });
+  });
+  host.appendChild(svg);
+  legende(host, serien.map(s => [s.farbe, s.name]));
+}
+
+// --- Linien über Zeit -------------------------------------------------------------------------
+// serien: [{name, punkte:[{datum, saldo}], farbe}]
+function linien(host, serien, hoehe = 260) {
+  const alle = serien.flatMap(s => s.punkte);
+  if (alle.length === 0) { host.innerHTML = '<p class="muted">Noch keine Stände vorhanden.</p>'; return; }
+  zeichne(host, h => linienZeichnen(h, serien, hoehe));
+}
+function linienZeichnen(host, serien, hoehe) {
+  const alle = serien.flatMap(s => s.punkte);
+  const W = Math.max(300, host.clientWidth || 640), H = hoehe, L = 66, B = 26, T = 10, Rr = 14;
+  const t = d => new Date(d).getTime();
+  let t0 = Math.min(...alle.map(p => t(p.datum))), t1 = Math.max(...alle.map(p => t(p.datum)));
+  if (t0 === t1) { t0 -= 864e5 * 15; t1 += 864e5 * 15; }
+  const max = Math.max(1, ...alle.map(p => p.saldo)) * 1.1, min = Math.min(0, ...alle.map(p => p.saldo));
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "chart", style: "max-width:100%"}, null);
+  const X = d => L + (t(d) - t0) / (t1 - t0) * (W - L - Rr);
+  const Y = v => T + (H - B - T) * (1 - (v - min) / (max - min));
+  for (let i = 0; i <= 4; i++) {
+    const v = min + (max - min) * i / 4;
+    el("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--line)"}, svg);
+    el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, fmt(v));
+  }
+  [t0, t1].forEach((tt, i) => el("text", {x: i ? W - Rr : L, y: H - 8, "text-anchor": i ? "end" : "start"}, svg,
+    new Date(tt).toLocaleDateString("de-DE", {month: "short", year: "2-digit"})));
+  serien.forEach(s => {
+    if (!s.punkte.length) return;
+    el("polyline", {points: s.punkte.map(p => `${X(p.datum)},${Y(p.saldo)}`).join(" "), fill: "none", stroke: s.farbe, "stroke-width": 2.5, "pointer-events": "none"}, svg);
+    s.punkte.forEach(p => el("circle", {cx: X(p.datum), cy: Y(p.saldo), r: 3.5, fill: s.farbe, "pointer-events": "none"}, svg));
+  });
+  const linie = el("line", {y1: T, y2: H - B, stroke: "var(--muted)", "stroke-dasharray": "3 3", opacity: 0, "pointer-events": "none"}, svg);
+  const marker = serien.map(s => el("circle", {r: 6, fill: s.farbe, stroke: "var(--card)", "stroke-width": 2, opacity: 0, "pointer-events": "none"}, svg));
+  const datumListe = [...new Set(alle.map(p => p.datum))].sort();
+  const hit = el("rect", {x: L, y: T, width: W - L - Rr, height: H - B - T, fill: "transparent"}, svg);
+  hit.addEventListener("mousemove", e => {
+    const bb = svg.getBoundingClientRect(), mx = (e.clientX - bb.left) * (W / bb.width);
+    const d = datumListe.reduce((best, x) => Math.abs(X(x) - mx) < Math.abs(X(best) - mx) ? x : best, datumListe[0]);
+    linie.setAttribute("x1", X(d)); linie.setAttribute("x2", X(d)); linie.setAttribute("opacity", 1);
+    let html = `<div style="margin-bottom:4px"><b>${new Date(d).toLocaleDateString("de-DE")}</b></div>`;
+    serien.forEach((s, k) => {
+      const vor = s.punkte.filter(p => p.datum <= d), p = vor[vor.length - 1];
+      if (p) {
+        marker[k].setAttribute("cx", X(p.datum)); marker[k].setAttribute("cy", Y(p.saldo)); marker[k].setAttribute("opacity", 1);
+        html += tipZeile(s.farbe, s.name, fmt2(p.saldo));
+      } else marker[k].setAttribute("opacity", 0);
+    });
+    tipShow(e, html);
+  });
+  hit.addEventListener("mouseleave", () => { linie.setAttribute("opacity", 0); marker.forEach(m => m.setAttribute("opacity", 0)); tipHide(); });
+  host.appendChild(svg);
+  legende(host, serien.map(s => [s.farbe, s.name]));
+}
+
+// --- Sankey (Geldfluss) -------------------------------------------------------------------------
+// data: {nodes:[{id,name,col,farbe,href}], links:[{s,t,wert,farbe}]}; Reihenfolge der Knoten = von oben nach unten
+function sankey(host, data, hoehe = 460) {
+  if (!data || !data.links.length) { host.innerHTML = '<p class="muted">Keine Daten vorhanden.</p>'; return; }
+  zeichne(host, h => sankeyZeichnen(h, data, hoehe));
+}
+// Schmale Bildschirme: Geldfluss als Liste (Quellen, dann Ziele mit Balken), statt eines gequetschten Diagramms
+function sankeyListe(host, data) {
+  const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
+  const wert = {};
+  data.links.forEach(l => { wert[l.t] = (wert[l.t] || 0) + l.wert; });
+  data.nodes.filter(n => n.col === 0).forEach(n => { wert[n.id] = data.links.filter(l => l.s === n.id).reduce((a, l) => a + l.wert, 0); });
+  const hub = data.nodes.find(n => n.col === 1);
+  const total = hub ? wert[hub.id] : 1;
+  const pct = v => (v / total * 100).toFixed(0) + " %";
+  const zeile = (n, v, einzug, balken) => {
+    const tag = n.href ? "a" : "div";
+    const f = `<${tag} class="fl" ${n.href ? `href="${n.href}"` : ""} style="margin-left:${einzug}px">
+      <div class="fl-k"><span><i style="background:${n.farbe}"></i>${esc(n.name)}</span><span>${fmt2(v)}${balken ? ` <small>${pct(v)}</small>` : ""}</span></div>
+      ${balken ? `<div class="fl-b"><div style="width:${Math.max(1.5, v / total * 100)}%;background:${n.farbe}"></div></div>` : ""}</${tag}>`;
+    return f;
+  };
+  let h = '<div class="fluss"><h3>Woher</h3>';
+  data.nodes.filter(n => n.col === 0).forEach(n => { h += zeile(n, wert[n.id], 0, false); });
+  h += `<div class="fl-sum"><span>Verfügbar</span><b>${fmt2(total)}</b></div><h3>Wohin</h3>`;
+  data.nodes.filter(n => n.col >= 2).forEach(n => { h += zeile(n, wert[n.id], n.col === 3 ? 18 : 0, true); });
+  host.innerHTML = h + "</div>";
+}
+// Handy: Umschalter Diagramm (seitlich wischbar, volle Lesbarkeit) / Liste
+function sankeyHandy(host, data, H) {
+  let modus = "diagramm";
+  try { modus = localStorage.getItem("fluss") || "diagramm"; } catch (e) {}
+  const kopf = document.createElement("div"); kopf.className = "seg"; kopf.style.marginBottom = "8px";
+  const inhalt = document.createElement("div");
+  const zeige = m => {
+    try { localStorage.setItem("fluss", m); } catch (e) {}
+    [...kopf.children].forEach(a => a.classList.toggle("on", a.dataset.m === m));
+    inhalt.innerHTML = ""; tipHide();
+    if (m === "liste") sankeyListe(inhalt, data);
+    else {
+      inhalt.className = "fluss-scroll";
+      const hinweis = document.createElement("div"); hinweis.className = "muted"; hinweis.style.cssText = "font-size:12px;margin-bottom:4px";
+      hinweis.textContent = "← seitlich wischen →";
+      const sc = document.createElement("div"); sc.className = "fluss-scroll-in"; inhalt.append(hinweis, sc);
+      sankeyZeichnen(sc, data, H, 760);
+    }
+  };
+  [["diagramm", "Diagramm"], ["liste", "Liste"]].forEach(([m, t]) => {
+    const a = document.createElement("a"); a.textContent = t; a.dataset.m = m; a.href = "#"; a.addEventListener("click", e => { e.preventDefault(); zeige(m); }); kopf.appendChild(a);
+  });
+  host.append(kopf, inhalt); zeige(modus);
+}
+function sankeyZeichnen(host, data, H, feste) {
+  if (!feste && (host.clientWidth || 900) < 600) { sankeyHandy(host, data, H); return; }
+  const W = feste || Math.max(520, host.clientWidth || 900), schmal = W < 760;
+  const ML = schmal ? 125 : 190, MR = schmal ? 215 : 215, padT = 26, padB = 8, nw = 14, gap = 12;
+  const nodes = data.nodes.map(n => ({...n, ein: 0, aus: 0, ein_l: [], aus_l: []}));
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const links = data.links.map(l => ({...l, s: byId[l.s], t: byId[l.t]}));
+  links.forEach(l => { l.s.aus += l.wert; l.t.ein += l.wert; l.s.aus_l.push(l); l.t.ein_l.push(l); });
+  nodes.forEach(n => { n.wert = Math.max(n.ein, n.aus); });
+  const cols = Math.max(...nodes.map(n => n.col)) + 1;
+  const spalten = Array.from({length: cols}, (_, c) => nodes.filter(n => n.col === c));
+  const inner = H - padT - padB;
+  const scale = Math.max(0.0001, Math.min(...spalten.filter(c => c.length)
+    .map(c => (inner - gap * (c.length - 1)) / c.reduce((a, n) => a + n.wert, 0))));
+  const hub = nodes.find(n => n.col === 1), total = hub ? hub.wert : Math.max(...nodes.map(n => n.wert));
+  const colX = c => ML + c * (W - ML - MR - nw) / Math.max(1, cols - 1);
+  spalten.forEach((c, ci) => {
+    const hSum = c.reduce((a, n) => a + Math.max(2, n.wert * scale), 0) + gap * Math.max(0, c.length - 1);
+    let y = padT + Math.max(0, (inner - hSum) / 2);
+    c.forEach(n => { n.x = colX(ci); n.h = Math.max(2, n.wert * scale); n.y = y; y += n.h + gap; });
+  });
+  links.forEach(l => { l.w = Math.max(1, l.wert * scale); });
+  nodes.forEach(n => { let o = 0; n.aus_l.sort((a, b) => a.t.y - b.t.y).forEach(l => { l.sy = n.y + o + l.w / 2; o += l.w; }); });
+  nodes.forEach(n => { let o = 0; n.ein_l.sort((a, b) => a.s.y - b.s.y).forEach(l => { l.ty = n.y + o + l.w / 2; o += l.w; }); });
+  const prozent = v => (v / total * 100).toFixed(1).replace(".", ",") + " %";
+
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "chart", style: feste ? "max-width:none" : "max-width:100%"}, null);
+  links.forEach(l => {
+    const x0 = l.s.x + nw, x1 = l.t.x, xm = (x0 + x1) / 2;
+    const pa = el("path", {d: `M ${x0} ${l.sy} C ${xm} ${l.sy}, ${xm} ${l.ty}, ${x1} ${l.ty}`, fill: "none",
+      stroke: l.farbe, "stroke-width": l.w, opacity: 0.38}, svg);
+    pa.addEventListener("mousemove", e => {
+      pa.setAttribute("opacity", 0.7);
+      tipShow(e, tipZeile(l.farbe, `${l.s.name} → ${l.t.name}`, fmt2(l.wert)) + `<div class="muted">${prozent(l.wert)} von „${hub ? hub.name : "Gesamt"}“</div>`);
+    });
+    pa.addEventListener("mouseleave", () => { pa.setAttribute("opacity", 0.38); tipHide(); });
+  });
+  nodes.forEach(n => {
+    const r = el("rect", {x: n.x, y: n.y, width: nw, height: n.h, rx: 2, fill: n.farbe, style: n.href ? "cursor:pointer" : ""}, svg);
+    r.addEventListener("mousemove", e => tipShow(e, tipZeile(n.farbe, n.name, fmt2(n.wert)) +
+      `<div class="muted">${prozent(n.wert)}${n.href ? " · Klick: Buchungen anzeigen" : ""}</div>`));
+    r.addEventListener("mouseleave", tipHide);
+    if (n.href) r.addEventListener("click", () => { location.href = n.href; });
+  });
+  // Beschriftungen: pro Spalte so verschieben, dass sie sich nicht überlappen
+  spalten.forEach((c, ci) => {
+    const items = c.map(n => ({n, y: n.y + n.h / 2})).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < items.length; i++) items[i].y = Math.max(items[i].y, items[i - 1].y + 15);
+    const over = items.length ? items[items.length - 1].y - (H - padB - 4) : 0;
+    if (over > 0) items.forEach(it => { it.y -= over; });
+    for (let i = items.length - 2; i >= 0; i--) items[i].y = Math.min(items[i].y, items[i + 1].y - 15);
+    items.forEach(({n, y}) => {
+      const hubLabel = n.col === 1;
+      const t = el("text", {class: "sk", x: hubLabel ? n.x + nw / 2 : ci === 0 ? n.x - 7 : n.x + nw + 7,
+        y: hubLabel ? n.y - 9 : y + 4, "text-anchor": hubLabel ? "middle" : ci === 0 ? "end" : "start",
+        style: n.href ? "cursor:pointer" : ""}, svg);
+      el("tspan", {}, t, n.name + " ");
+      el("tspan", {class: "sv"}, t, fmt(n.wert));
+      if (n.href) t.addEventListener("click", () => { location.href = n.href; });
+    });
+  });
+  host.appendChild(svg);
+}

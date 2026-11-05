@@ -1,0 +1,24 @@
+<div class="card" style="margin-bottom:16px" id="sparen">
+  <h2>Sparen im Detail <span class="muted" style="font-weight:400;font-size:13px">· die Buchungen hinter „Gespart“ ({{ lang_datum(von) }} – {{ lang_datum(bis) }})</span></h2>
+  {% if sp.rows %}
+  <div class="mini">
+    <div><div class="l">Auf Sparkonten/Depot gebucht</div><div class="v">{{ sp.ein|eur }}</div></div>
+    <div><div class="l">Zurück aufs Girokonto</div><div class="v">{{ sp.zurueck|eur }}</div></div>
+    <div><div class="l">Netto gespart</div><div class="v">{{ sp.netto|eur }}</div></div>
+  </div>
+  {% if sp.je_topf|length > 1 or (sp.je_topf and sp.je_topf[0].id) %}
+  <div class="chips">{% for t in sp.je_topf %}<a href="{{ url_for('buchungen', kategorie='Sparen', von=von, bis=bis, typ='giro', topf=(t.id|string if t.id else 'ohne')) }}"><span class="tag">{{ t.name }}: {{ t.wert|eur }}</span></a>{% endfor %}</div>
+  {% endif %}
+  <table>
+    <tr><th>Datum</th><th>Gegenpartei / Zweck</th><th>Spartopf</th><th>Richtung</th><th class="r">Betrag</th></tr>
+    {% for b in sp.rows[:40] %}<tr>
+      <td style="white-space:nowrap">{{ lang_datum(b.datum) }}</td>
+      <td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td>
+      <td class="muted">{{ b.topf or '–' }}</td>
+      <td class="muted">{{ 'Giro → Sparen' if b.betrag < 0 else 'Sparen → Giro' }}</td>
+      <td class="r {{ 'pos' if b.betrag > 0 else '' }}">{{ b.betrag|eur }}</td>
+    </tr>{% endfor %}
+  </table>
+  {% if sp.rows|length > 40 %}<p class="muted" style="margin-bottom:0;font-size:13px">{{ sp.rows|length - 40 }} weitere Buchungen: <a href="{{ url_for('buchungen', kategorie='Sparen', von=von, bis=bis, typ='giro') }}">alle anzeigen →</a></p>{% endif %}
+  {% else %}<p class="muted" style="margin:0">In diesem Zeitraum gibt es keine Sparbuchungen auf dem Girokonto.</p>{% endif %}
+</div>

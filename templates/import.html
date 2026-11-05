@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Import</h1>
+<div class="card" style="max-width:640px;margin-bottom:16px">
+  <p style="margin-top:0">Exporte als <b>CSV</b> hochladen (<b>DKB</b>, <b>Volksbank</b> und <b>Sparkasse</b>, das Format wird erkannt). Mehrere Dateien gleichzeitig sind möglich.</p>
+  <ul style="padding-left:18px">
+    <li><b>Umsatzlisten</b> (Giro, Tagesgeld, Baukonto): Doppelte Buchungen werden erkannt und übersprungen. Wähle unten das passende Konto.</li>
+    <li><b>Depotauszug als PDF</b> (DKB): Positionen mit „Stück“, ISIN und Kurswert werden ausgelesen und als Stichtag ins Depot übernommen. Bitte danach Positionen und Gesamtwert gegen den Auszug prüfen. Benötigt im Add-on „poppler-utils“ (siehe LIESMICH).</li>
+    <li><b>Depot-Export</b> (beginnt mit „Datum der Erstellung“): wird automatisch erkannt und deinem ersten Depot-Konto zugeordnet. Jeder Export ist ein Stichtag und baut den Depot-Verlauf auf.</li>
+  </ul>
+  <form method="post" enctype="multipart/form-data" style="display:grid;gap:10px">
+    <label>Konto (für Umsatzlisten)<br><select name="konto">{% for k in konten %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select></label>
+    <input type="file" name="dateien" accept=".csv,.pdf" multiple required>
+    <button>Importieren</button>
+  </form>
+</div>
+{% if hinweise %}
+<div class="card" style="max-width:640px;margin-bottom:16px">
+  <h2>⚠ Lücken-Prüfung</h2>
+  <p class="muted" style="margin-top:0">Hinweise auf fehlende Buchungen. Einfach den Zeitraum noch einmal importieren – bereits vorhandene Buchungen werden übersprungen.</p>
+  <ul style="padding-left:18px;margin:0">{% for h in hinweise %}<li style="margin-bottom:10px"><b>{{ h.konto }}:</b> {{ h.text }}
+    <form method="post" action="{{ url_for('luecken_bestaetigen') }}" style="margin-top:6px"><input type="hidden" name="key" value="{{ h.key }}"><button class="sec" title="Ich habe geprüft: Das ist so richtig, der Hinweis soll verschwinden">Ist so – bestätigen</button></form></li>{% endfor %}</ul>
+</div>
+{% elif konten %}
+<p class="muted" style="max-width:640px">✓ Lücken-Prüfung: Kontostände und Buchungen passen zusammen, keine auffälligen Pausen.</p>
+{% endif %}
+{% if bestaetigt %}
+<details class="card" style="max-width:640px;margin-bottom:16px">
+  <summary style="cursor:pointer"><b>Bestätigte Hinweise</b> <span class="muted">({{ bestaetigt|length }})</span></summary>
+  {% for b in bestaetigt %}<form method="post" action="{{ url_for('luecken_bestaetigen') }}" class="best"><span class="muted"><b>{{ b.konto }}:</b> {{ b.text }}</span><input type="hidden" name="key" value="{{ b.schluessel }}"><button class="sec" name="wieder" value="1">Wieder anzeigen</button></form>{% endfor %}
+</details>
+{% endif %}
+
+{% if protokoll %}
+<details class="card" style="max-width:640px;margin-bottom:16px">
+  <summary style="cursor:pointer"><b>Import-Protokoll</b> <span class="muted">({{ protokoll|length }})</span></summary>
+  <table class="proto" style="margin-top:8px">
+    {% for p in protokoll %}<tr{% if p.rueckgaengig %} style="opacity:.55"{% endif %}>
+      <td class="muted" style="white-space:nowrap">{{ p.zeit[8:10] }}.{{ p.zeit[5:7] }}.{{ p.zeit[2:4] }} {{ p.zeit[11:] }}</td>
+      <td>{{ p.dateiname or '–' }}<br><span class="muted" style="font-size:13px">{{ p.konto }}{% if p.von %} · {{ lang_datum(p.von) }}{% if p.bis != p.von %} – {{ lang_datum(p.bis) }}{% endif %}{% endif %}{% if p.person %} · {{ p.person }}{% endif %}</span></td>
+      <td class="r" style="font-size:13px">{% if p.art == 'depot' %}Depot-Stand{% else %}{{ p.neu }} neu<br><span class="muted">{{ p.doppelt }} vorhanden</span>{% endif %}</td>
+      <td class="r">{% if p.rueckgaengig %}<span class="muted">rückgängig</span>{% elif p.art == 'csv' %}
+        <form method="post" action="{{ url_for('import_zurueck', iid=p.id) }}" onsubmit="return confirm('Die {{ p.neu }} mit diesem Import neu hinzugekommenen Buchungen werden wieder entfernt (auch manuelle Kategorien daran). Fortfahren?')"><button class="sec">Rückgängig</button></form>{% endif %}</td>
+    </tr>{% endfor %}
+  </table>
+</details>
+{% endif %}
+
+<details class="card" style="max-width:640px;margin-bottom:16px">
+  <summary style="cursor:pointer"><b>Konten</b> <span class="muted">({{ konten|length }})</span></summary>
+  <p class="muted" style="margin-top:0">Mit der <b>IBAN</b> erkennt die App Überweisungen zwischen deinen eigenen Konten (Girokonto → Tagesgeld, Baukonto, Depot …). Wähle, wie ein Übertrag <i>auf</i> dieses Konto gezählt wird. Die IBAN steht im DKB-Export in der Spalte „IBAN“ der Gegenseite.</p>
+  {% for k in konten %}
+  <form method="post" action="{{ url_for('konto_einstellung', kid=k.id) }}" class="kform">
+    <div class="khead"><b>{{ k.name }}</b> <span class="muted">({{ {'giro':'Giro','tagesgeld':'Tagesgeld / Sparkonto','depot':'Depot','darlehen':'Darlehen','bargeld':'Bargeld'}[k.typ] }})</span></div>
+    <input name="iban" value="{{ k.iban or '' }}" placeholder="IBAN dieses Kontos" autocomplete="off">
+    <label class="kzeile" style="flex:1 0 100%;font-size:13px" class="muted">Überweisungen <b>auf dieses Konto</b> (vom Giro oder anderen eigenen Konten) zählen als:</label>
+    <select name="ziel_modus">{% for key, text in modi.items() %}<option value="{{ key }}" {{ 'selected' if k.ziel_modus==key }}>{{ text }}</option>{% endfor %}</select>
+    {% if k.typ in ('tagesgeld', 'depot') %}<label class="chk" title="Sparbuchungen dieses Kontos können Spartöpfen zugeordnet werden, und das Konto ist bei neuen Töpfen wählbar"><input type="hidden" name="topf_feld" value="1"><input type="checkbox" name="topf_nutzen" {{ 'checked' if topf_ok[k.id] }}> für Spartöpfe nutzen</label>{% endif %}
+    <label class="chk" title="Erscheint im Reiter „Haus“ und wird nicht in Übersicht/Auswertung/Vermögen mitgerechnet"><input type="checkbox" name="haus" {{ 'checked' if k.haus }}> Haus-Konto</label>
+    <button class="sec">Speichern</button>
+  </form>
+  {% endfor %}
+  <h2 style="margin-top:18px">Konto hinzufügen</h2>
+  <form method="post" action="{{ url_for('konto_neu') }}" class="filter" style="margin:0">
+    <input name="name" placeholder="Name, z. B. Baukonto" required>
+    <select name="typ"><option value="tagesgeld">Tagesgeld / Sparkonto</option><option value="giro">Girokonto</option><option value="depot">Depot</option><option value="darlehen">Darlehen (Konto bei der Bank)</option></select>
+    <label class="chk"><input type="checkbox" name="haus"> Haus-Konto</label>
+    <button>Konto hinzufügen</button>
+  </form>
+</details>
+{% if ist_admin %}
+<div class="card" style="max-width:640px">
+  <h2>Sicherung</h2>
+  <p class="muted" style="margin-top:0">Beim Start legt die App automatisch pro Tag eine Kopie in <code>daten/backup</code> an (die letzten 14 bleiben). Zusätzlich kannst du die komplette Datenbank herunterladen.</p>
+  <a class="btn" href="{{ url_for('sicherung') }}">Datenbank herunterladen</a>
+  <form method="post" action="{{ url_for('datenbank_einspielen') }}" enctype="multipart/form-data" style="margin-top:14px" onsubmit="return confirm('Die aktuelle Datenbank wird durch die gewählte ersetzt (vorher wird sie gesichert). Fortfahren?')">
+    <p class="muted" style="margin:0 0 6px">Datenbank einspielen (z. B. vom Mac auf den Server umziehen):</p>
+    <input type="file" name="datei" accept=".db,.sqlite,application/x-sqlite3,application/vnd.sqlite3"> <button type="submit">Einspielen</button>
+  </form>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Programm-Version <span class="muted" style="font-weight:400">{{ version }}</span></h2>
+  {% if update_moeglich %}
+  <p class="muted" style="margin-top:0">Neue Version einspielen: die Update-ZIP auswählen. Datenbank, Regeln und Spartöpfe bleiben unverändert, die App startet danach selbst neu.</p>
+  <form method="post" action="{{ url_for('update_einspielen') }}" enctype="multipart/form-data">
+    <input type="file" name="datei" accept=".zip,application/zip,application/x-zip-compressed,application/x-zip"> <button type="submit">Update einspielen</button>
+  </form>
+  {% else %}
+  <p class="muted" style="margin:0">Update auf diesem Rechner: neue Dateien über die alten kopieren (Ordner <code>daten</code> behalten). Per Upload geht es nur im Server-Betrieb.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

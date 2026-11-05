@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Buchungen</h1>
+<form method="get" class="filter">
+{% if zeige_haus %}<input type="hidden" name="haus" value="1">{% endif %}
+  {% if von and bis %}<input type="hidden" name="von" value="{{ von }}"><input type="hidden" name="bis" value="{{ bis }}">{% endif %}
+  {% if typ %}<input type="hidden" name="typ" value="{{ typ }}">{% endif %}
+  <select name="konto" onchange="this.form.submit()"><option value="">Alle Konten</option>
+    {% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if konto==k.id|string }}>{{ k.name }}</option>{% endfor %}</select>
+  <select name="monat" onchange="this.form.submit()"><option value="">Alle Monate</option>
+    {% for m in monate %}<option value="{{ m }}" {{ 'selected' if m==monat }}>{{ monat_label(m) }}</option>{% endfor %}</select>
+  <select name="kategorie" onchange="this.form.submit()"><option value="">Alle Kategorien</option>
+    {% for k in kategorien|abc %}<option {{ 'selected' if k==kat }}>{{ k }}</option>{% endfor %}</select>
+  <label class="chk"><input type="checkbox" name="steuer" value="1" {{ 'checked' if nur_steuer }} onchange="this.form.submit()"> nur Steuer-relevante</label>
+  <input name="q" value="{{ q }}" placeholder="Suchen …"><button>Filtern</button>
+  <button type="button" class="sec" onclick="regelDialog('', '', '')">＋ Neue Regel</button>
+  <a class="btn" href="{{ url_for('export_csv') }}" style="background:var(--bg);color:var(--text);border:1px solid var(--line)">Export CSV</a>
+</form>
+{% if von and bis %}<p class="muted" style="margin-top:-6px">Zeitraum {{ lang_datum(von) }} – {{ lang_datum(bis) }} · <a href="{{ url_for('buchungen', konto=konto, kategorie=kat, topf=topf, q=q, typ=typ) }}">Zeitraum aufheben ×</a></p>{% endif %}
+{% if typ %}<p class="muted" style="margin-top:-6px">Nur {{ {'giro':'Girokonten','tagesgeld':'Sparkonten','depot':'Depots','darlehen':'Darlehenskonten','bargeld':'Bargeld'}[typ] }} · <a href="{{ url_for('buchungen', konto=konto, kategorie=kat, topf=topf, q=q, von=von, bis=bis) }}">Filter aufheben ×</a></p>{% endif %}
+<div class="card">
+<div id="sammel" class="sammelleiste" hidden>
+  <b><span id="s_n">0</span> ausgewählt</b>
+  <select id="s_kat"><option value="">Kategorie …</option>{% for k in kategorien|abc %}<option>{{ k }}</option>{% endfor %}</select>
+  <button type="button" class="sec" onclick="sammelKat()">Setzen</button>
+  <select id="s_steuer"><option value="">Steuer …</option><option value="-">Steuer entfernen</option>{% for a in steuer_arten %}<option>{{ a }}</option>{% endfor %}</select>
+  <button type="button" class="sec" onclick="sammelSteuer()">Setzen</button>
+  <button type="button" class="sec" onclick="sammelTeilen()">Aufteilen …</button>
+  <button type="button" class="sec" onclick="sammelLeeren()">Auswahl aufheben</button>
+</div>
+<form method="post" id="sf" action="{{ url_for('buchungen_mehrfach') }}" hidden><input type="hidden" name="aktion" id="sf_aktion"><input type="hidden" name="kategorie" id="sf_kat"><input type="hidden" name="art" id="sf_art"><span id="sf_ids"></span></form>
+<table class="buch">
+  <tr class="kopf"><th class="sel"><input type="checkbox" id="alle" title="Alle sichtbaren auswählen" onchange="alleWaehlen(this.checked)"></th><th>Datum</th><th>Gegenpartei / Zweck</th><th>Konto</th><th class="r">Betrag</th><th>Kategorie</th>{% if toepfe %}<th>Spartopf</th>{% endif %}<th>Steuer</th><th></th></tr>
+  {% for b in rows %}<tr>
+    <td class="sel"><input type="checkbox" class="zsel" value="{{ b.id }}" onclick="zeileWaehlen(event, this)"></td>
+    <td>{{ b.datum[8:] }}.{{ b.datum[5:7] }}.{{ b.datum[2:4] }}</td>
+    <td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span>
+      {% if b.teil_von or b.betrag_orig is not none %}<br><span class="tag" style="font-size:12px" title="Teil einer aufgeteilten Buchung">aufgeteilt{% if b.betrag_orig is not none %} (gesamt {{ b.betrag_orig|abs|eur }}){% endif %}</span>{% endif %}</td>
+    <td class="muted">{{ b.konto }}</td>
+    <td class="r {{ 'pos' if b.betrag>0 else '' }}">{{ b.betrag|eur }}</td>
+    <td>
+      <select onchange="setzen({{ b.id }}, this)">
+        {% for k in kategorien|abc %}<option {{ 'selected' if k==b.kategorie }}>{{ k }}</option>{% endfor %}
+      </select>
+      {% if b.via %}<div class="muted" style="font-size:12px;margin-top:3px" title="Diese Buchung geht an bzw. kommt von einem eigenen Konto. Die Kategorie richtet sich nach der Einstellung dieses Kontos unter Import → Konten.">↳ lt. Konto-Einstellung ({{ b.via }})</div>{% endif %}
+    </td>
+    <td><select class="steuersel" onchange="steuerSetzen({{ b.id }}, this)" title="In die Steuer-Jahresliste aufnehmen">
+        <option value="">Steuer: –</option>
+        {% for a in steuer_arten %}<option {{ 'selected' if a==b.steuer }}>{{ a }}</option>{% endfor %}
+      </select></td>
+    <td><button type="button" class="sec" title="Regel aus dieser Buchung erstellen"
+        data-gp="{{ b.gegenpartei }}" data-zweck="{{ b.zweck }}" data-kat="{{ b.kategorie }}"
+        onclick="regelAusZeile(this)">Regel</button>
+      {% if b.teil_von or b.betrag_orig is not none %}<form method="post" action="{{ url_for('buchung_teilen_aufheben', bid=b.id) }}" style="display:inline" onsubmit="return confirm('Aufteilung aufheben? Die Teile werden wieder zu einer Buchung.')"><button class="sec" title="Aufteilung aufheben">Teilung ✕</button></form>
+      {% else %}<button type="button" class="sec" title="Buchung auf mehrere Kategorien aufteilen" data-id="{{ b.id }}" data-betrag="{{ b.betrag|abs }}" data-kat="{{ b.kategorie }}" data-text="{{ b.datum[8:] }}.{{ b.datum[5:7] }}. {{ b.gegenpartei }}" onclick="teilenDialog(this)">Aufteilen</button>{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="9" class="muted">Keine Buchungen gefunden.</td></tr>{% endfor %}
+</table>
+</div>
+
+<dialog id="dlg" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);padding:20px;width:min(460px,92vw)">
+  <h2 style="margin-top:0">Neue Regel</h2>
+  <form method="dialog" id="rf" style="display:grid;gap:10px" onsubmit="return false">
+    <label>Wenn die Gegenpartei …<br><span style="display:flex;gap:6px"><select id="r_gp_m" onchange="vorschau()" title="enthält = der Text darf Teil des Feldes sein · genau = das ganze Feld muss so lauten"><option value="">enthält</option><option value="1">ist genau</option></select><input id="r_gp" style="flex:1;min-width:0" oninput="vorschau()" autocomplete="off"></span></label>
+    <div id="r_gp_v" class="chips"></div>
+    <label>… und/oder der Verwendungszweck …<br><span style="display:flex;gap:6px"><select id="r_zw_m" onchange="vorschau()" title="enthält = der Text darf Teil des Feldes sein · genau = das ganze Feld muss so lauten"><option value="">enthält</option><option value="1">ist genau</option></select><input id="r_zw" style="flex:1;min-width:0" oninput="vorschau()" autocomplete="off"></span></label>
+    <div id="r_zw_v" class="chips"></div>
+    <div class="muted" style="font-size:12px;margin-top:-4px">Nur ein Feld ausgefüllt: die Regel prüft nur dieses Feld. Beide ausgefüllt: beide müssen passen. „enthält“ = der Text darf Teil des Feldes sein, „ist genau“ = das ganze Feld muss so lauten (z. B. „Urlaub“, aber nicht „Urlaub Sonderzahlung“). Tippe auf einen Vorschlag, um ihn zu übernehmen.</div>
+    <label>… dann Kategorie<br>
+      <select id="r_kat" style="width:100%" onchange="topfZeige()">{% for k in kategorien|abc %}<option>{{ k }}</option>{% endfor %}</select></label>
+    <label>… und Steuer-Art (optional)<br>
+      <select id="r_steuer" style="width:100%"><option value="">– keine –</option>{% for a in steuer_arten %}<option>{{ a }}</option>{% endfor %}</select></label>
+    <div id="r_vor" class="muted" style="font-size:13px;min-height:1.4em"></div>
+    <label id="r_ueberbox" class="chk" style="display:none;white-space:normal"><input type="checkbox" id="r_ueber" onchange="vorschau()"> <span>Auch die <b id="r_nm">0</b> von Hand gesetzten Buchungen überschreiben</span></label>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="sec" onclick="dlg.close()">Abbrechen</button>
+      <button type="button" onclick="speichern()">Regel speichern</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="tdlg" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);padding:20px;width:min(480px,94vw)">
+  <h2 style="margin-top:0">Buchung aufteilen</h2>
+  <p class="muted" id="t_info" style="margin-top:0"></p>
+  <form method="post" id="tf" style="display:grid;gap:10px">
+    <span id="t_ids"></span>
+    <div id="t_zeilen" style="display:grid;gap:8px"></div>
+    <button type="button" class="sec" onclick="teilZeile()">＋ weiterer Teil</button>
+    <div id="t_sum" class="muted" style="font-size:13px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="sec" onclick="tdlg.close()">Abbrechen</button>
+      <button id="t_ok">Aufteilen</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const dlg = document.getElementById("dlg");
+const tdlg = document.getElementById("tdlg");
+const KATS = {{ kategorien|abc|tojson }};
+let tGesamt = 0, tKat = "", tBulk = false;
+const zsel = () => [...document.querySelectorAll(".zsel:checked")];
+let letzte = null;
+function zeileWaehlen(e, cb) {
+  const alle = [...document.querySelectorAll(".zsel")];
+  if (e.shiftKey && letzte && letzte !== cb) {
+    const a = alle.indexOf(letzte), b = alle.indexOf(cb);
+    alle.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => x.checked = cb.checked);
+  }
+  letzte = cb; sammelAnzeige();
+}
+function alleWaehlen(v) { document.querySelectorAll(".zsel").forEach(x => x.checked = v); sammelAnzeige(); }
+function sammelLeeren() { document.getElementById("alle").checked = false; alleWaehlen(false); }
+function sammelAnzeige() {
+  const n = zsel().length;
+  document.getElementById("s_n").textContent = n;
+  document.getElementById("sammel").hidden = n === 0;
+  document.querySelectorAll(".zsel").forEach(x => x.closest("tr").classList.toggle("gewaehlt", x.checked));
+}
+function sammelSenden(aktion) {
+  document.getElementById("sf_aktion").value = aktion;
+  document.getElementById("sf_ids").innerHTML = zsel().map(x => `<input type="hidden" name="ids" value="${x.value}">`).join("");
+  document.getElementById("sf").submit();
+}
+function sammelKat() {
+  const k = document.getElementById("s_kat").value; if (!k) return;
+  if (!confirm(`${zsel().length} Buchung(en) auf „${k}“ setzen?`)) return;
+  document.getElementById("sf_kat").value = k; sammelSenden("kategorie");
+}
+function sammelSteuer() {
+  const v = document.getElementById("s_steuer").value; if (!v) return;
+  document.getElementById("sf_art").value = v === "-" ? "" : v; sammelSenden("steuer");
+}
+function sammelTeilen() {
+  tBulk = true; tGesamt = 0; tKat = "Wohnen & Kredit";
+  const f = document.getElementById("tf"); f.action = "{{ url_for('buchungen_mehrfach') }}";
+  document.getElementById("t_ids").innerHTML = '<input type="hidden" name="aktion" value="teilen">' + zsel().map(x => `<input type="hidden" name="ids" value="${x.value}">`).join("");
+  document.getElementById("t_info").textContent = `Gleiche Aufteilung für ${zsel().length} Buchungen: Beträge der ersten Teile eintragen, der letzte Teil bekommt jeweils den Rest.`;
+  document.getElementById("t_zeilen").innerHTML = "";
+  teilZeile("", ""); teilZeile("", ""); tdlg.showModal();
+}
+const eur2 = v => v.toLocaleString("de-DE", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " €";
+function teilZeile(betrag, kat) {
+  const z = document.createElement("div"); z.style.cssText = "display:flex;gap:8px";
+  z.innerHTML = `<input name="betrag" inputmode="decimal" placeholder="Betrag" style="flex:0 0 110px;min-width:0" oninput="teilSumme()"><select name="kategorie" style="flex:1;min-width:0">${KATS.map(k => `<option>${k}</option>`).join("")}</select>`;
+  z.children[0].value = betrag || ""; z.children[1].value = kat || tKat;
+  document.getElementById("t_zeilen").appendChild(z); teilSumme();
+}
+function teilenDialog(btn) {
+  tBulk = false; document.getElementById("t_ids").innerHTML = "";
+  tGesamt = parseFloat(btn.dataset.betrag); tKat = btn.dataset.kat;
+  document.getElementById("tf").action = "/buchung/" + btn.dataset.id + "/teilen";
+  document.getElementById("t_info").textContent = `${btn.dataset.text} – ${eur2(tGesamt)}. Verteile den Betrag auf mehrere Kategorien.`;
+  document.getElementById("t_zeilen").innerHTML = "";
+  teilZeile("", tKat); teilZeile("", tKat); tdlg.showModal();
+}
+function teilSumme() {
+  if (tBulk) {
+    const ins = [...document.querySelectorAll("#t_zeilen input")];
+    ins.forEach((i, ix) => { i.readOnly = ix === ins.length - 1; if (ix === ins.length - 1) { i.value = ""; i.placeholder = "Rest"; } });
+    const w = ins.slice(0, -1).map(i => parseFloat((i.value || "0").replace(/\./g, "").replace(",", ".")) || 0);
+    document.getElementById("t_sum").textContent = "Letzter Teil = Rest je Buchung.";
+    document.getElementById("t_ok").disabled = ins.length < 2 || w.some(x => x <= 0);
+    return;
+  }
+  const w = [...document.querySelectorAll("#t_zeilen input")].map(i => parseFloat((i.value || "0").replace(/\./g, "").replace(",", ".")) || 0);
+  const s = w.reduce((a, b) => a + b, 0), rest = Math.round((tGesamt - s) * 100) / 100;
+  document.getElementById("t_sum").textContent = rest === 0 ? "✓ Summe passt." : `Noch ${eur2(rest)} zu verteilen.`;
+  document.getElementById("t_ok").disabled = rest !== 0 || w.filter(x => x > 0).length < 2;
+}
+async function setzen(id, sel) {
+  const fd = new FormData(); fd.append("id", id); fd.append("kategorie", sel.value);
+  const r = await fetch("{{ url_for('kategorie_setzen') }}", {method: "POST", body: fd, headers: {"X-Requested-With": "fetch"}});
+  sel.style.outline = r.ok ? "2px solid var(--pos)" : "2px solid var(--neg)";
+  if (!r.ok) { alert("Speichern fehlgeschlagen (Status " + r.status + ")."); return; }
+  const j = await r.json().catch(() => ({}));
+  if (j.kategorie && j.kategorie !== sel.value) alert("Der Server hat „" + j.kategorie + "“ gespeichert statt „" + sel.value + "“ (manuell=" + j.manuell + ").");
+  location.reload();
+}
+async function steuerSetzen(id, sel) {
+  const fd = new FormData(); fd.append("id", id); fd.append("art", sel.value);
+  const r = await fetch("{{ url_for('steuer_setzen') }}", {method: "POST", body: fd, headers: {"X-Requested-With": "fetch"}});
+  sel.style.outline = r.ok ? "2px solid var(--pos)" : "2px solid var(--neg)";
+}
+async function topfSetzen(id, sel) {
+  const fd = new FormData(); fd.append("id", id); fd.append("topf", sel.value);
+  const r = await fetch("{{ url_for('topf_setzen') }}", {method: "POST", body: fd});
+  sel.style.outline = r.ok ? "2px solid var(--pos)" : "2px solid var(--neg)";
+}
+function topfZeige() {
+  
+}
+const STOP = new Set(["vom","von","der","die","das","und","fur","für","mit","bei","zum","zur","eur","visa","girocard","debitkartenumsatz","lastschrift","ueberweisung","überweisung","dauerauftrag","dauer","kartenzahlung","gutschrift","sepa","nr","kdnr","rechnung","referenz","mandat","buchung","zahlung"]);
+function vorschlaege(gp, zweck) {
+  const g = (gp || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const gl = [];
+  if (g) {
+    gl.push(g.slice(0, 40));
+    const w = g.split(/[\s\/.,-]+/).filter(x => x.length > 2);
+    if (w[0]) gl.push(w[0]);
+    if (w.length > 1) gl.push(w.slice(0, 2).join(" "));
+  }
+  const z = (zweck || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const zl = [];
+  if (z) {
+    const kern = z.replace(/\d{1,2}\.\d{1,2}\.(\d{2,4})?/g, " ").replace(/[\d\W_]+/g, " ").trim().slice(0, 40).trim();
+    if (kern) zl.push(kern);
+    kern.split(" ").filter(x => x.length > 3 && !STOP.has(x)).sort((a, b) => b.length - a.length).slice(0, 4).forEach(x => zl.push(x));
+  }
+  return [[...new Set(gl)].slice(0, 4), [...new Set(zl)].slice(0, 5)];
+}
+function chipsFuellen(id, liste, feldId) {
+  const box = document.getElementById(id);
+  box.innerHTML = "";
+  liste.forEach(txt => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sec"; b.style.cssText = "padding:2px 8px;font-size:12px;margin:0 4px 4px 0";
+    b.textContent = txt;
+    b.onclick = () => { document.getElementById(feldId).value = txt; vorschau(); };
+    box.appendChild(b);
+  });
+}
+function regelDialog(gp, zweck, kat, gpFeld, zwFeld) {
+  document.getElementById("r_ueber").checked = false;
+  const v = vorschlaege(gp, zweck);
+  document.getElementById("r_gp").value = gpFeld !== undefined ? gpFeld : (v[0][0] || "");
+  document.getElementById("r_zw").value = zwFeld !== undefined ? zwFeld : "";
+  document.getElementById("r_gp_m").value = ""; document.getElementById("r_zw_m").value = "";
+  chipsFuellen("r_gp_v", v[0], "r_gp");
+  chipsFuellen("r_zw_v", v[1], "r_zw");
+  if (kat && kat !== "Unkategorisiert") document.getElementById("r_kat").value = kat;
+  dlg.showModal(); vorschau();
+}
+function regelAusZeile(btn) {
+  regelDialog(btn.dataset.gp || "", btn.dataset.zweck || "", btn.dataset.kat);
+}
+function regelFelder() {
+  const gp = document.getElementById("r_gp").value.trim(), zw = document.getElementById("r_zw").value.trim();
+  const gm = document.getElementById("r_gp_m").value, zm = document.getElementById("r_zw_m").value;
+  return {gp, zw, feld: gp && zw ? "kombi" : (zw ? "zweck" : "gegenpartei"), st: gp && zw ? gp : (gp || zw), st2: gp && zw ? zw : "",
+          g1: gp && zw ? gm : (gp ? gm : zm), g2: gp && zw ? zm : ""};
+}
+async function vorschau() {
+  const f = regelFelder(), st = f.st, box = document.getElementById("r_vor");
+  if (!st) { box.textContent = ""; document.getElementById("r_ueberbox").style.display = "none"; return; }
+  const q = new URLSearchParams({stichwort: st, stichwort2: f.st2, feld: f.feld, genau1: f.g1, genau2: f.g2});
+  const j = await (await fetch("{{ url_for('regel_vorschau') }}?" + q)).json();
+  const ue = document.getElementById("r_ueber").checked;
+  box.textContent = `Passt auf ${j.treffer} bestehende Buchung(en)` + (j.manuell ? (ue ? `, davon ${j.manuell} manuell gesetzt (werden überschrieben).` : `, davon ${j.manuell} manuell gesetzt (bleiben unverändert).`) : ".");
+  if (j.per_iban) box.textContent += ` Achtung: ${j.per_iban} davon gehen an ein eigenes Konto (IBAN hinterlegt) und folgen der Einstellung dieses Kontos unter Import → Konten, nicht der Regel.`;
+  document.getElementById("r_ueberbox").style.display = j.manuell ? "flex" : "none";
+  document.getElementById("r_nm").textContent = j.manuell;
+}
+async function speichern() {
+  const fd = new FormData();
+  const f = regelFelder();
+  fd.append("stichwort", f.st); fd.append("stichwort2", f.st2); fd.append("feld", f.feld); fd.append("genau1", f.g1); fd.append("genau2", f.g2);
+  fd.append("kategorie", document.getElementById("r_kat").value);
+  fd.append("topf", document.getElementById("r_topf") ? document.getElementById("r_topf").value : "");
+  fd.append("steuer", document.getElementById("r_steuer").value);
+  if (document.getElementById("r_ueber").checked) fd.append("ueberschreiben", "1");
+  const r = await fetch("{{ url_for('regel_neu') }}", {method: "POST", body: fd});
+  if (r.ok) location.reload(); else document.getElementById("r_vor").textContent = "Bitte ein Stichwort eingeben.";
+}
+</script>
+{% endblock %}

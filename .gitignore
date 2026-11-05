@@ -1,0 +1,37 @@
+# Daten gehören nie ins Repository
+daten/
+*.db
+*.sqlite
+*.sqlite3
+secret.key
+backup/
+*.csv
+*.pdf
+# Weitere Bank- und Tabellenexporte
+*.xls
+*.xlsx
+*.ods
+*.ofx
+*.qif
+*.sta
+*.mt940
+*.camt
+# Sicherungen, Pakete und Protokolle
+*.bak
+*.zip
+*.log
+# Zugangsdaten
+*.key
+*.pem
+.env
+.env.*
+options.json
+# Lokale Werkzeuge und System
+__pycache__/
+*.pyc
+.DS_Store
+venv/
+.venv/
+.vscode/
+.idea/
+.claude/

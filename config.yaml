@@ -1,0 +1,21 @@
+name: "Finanzen lokal"
+version: "1.5.38"
+slug: finanz
+description: "Lokale Finanzauswertung für DKB-Exporte (Flask + SQLite), keine Cloud / Local finance analysis for DKB exports (Flask + SQLite), no cloud"
+url: "http://homeassistant.local:5055"
+arch:
+  - aarch64
+  - amd64
+  - armv7
+init: false
+startup: application
+boot: auto
+backup: cold
+ports:
+  5055/tcp: 5055
+ports_description:
+  5055/tcp: "Weboberfläche der Finanz-App"
+options:
+  passwort: ""
+schema:
+  passwort: password?

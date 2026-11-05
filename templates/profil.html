@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Mein Profil <span class="muted" style="font-weight:400">{{ person['name'] }}</span></h1>
+<div class="row">
+  <div class="card" style="max-width:460px">
+    <h2>Passwort ändern</h2>
+    <form method="post" class="pform">
+      <label>Aktuelles Passwort</label><input type="password" name="alt" autocomplete="current-password" required>
+      <label>Neues Passwort (mindestens {{ pw_min }} Zeichen)</label><input type="password" name="neu" autocomplete="new-password" required>
+      <label>Neues Passwort wiederholen</label><input type="password" name="neu2" autocomplete="new-password" required>
+      <button type="submit">Passwort speichern</button>
+    </form>
+  </div>
+  <div class="card" style="max-width:460px">
+    <h2>Meine Konten</h2>
+    {% for k in konten %}<div style="padding:4px 0">{{ k.name }} <span class="tag">{{ k.typ }}</span></div>
+    {% else %}<p class="muted">Dir ist noch kein Konto zugeordnet. Ein Administrator kann das unter „Personen“ tun.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

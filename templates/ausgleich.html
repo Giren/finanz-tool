@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% macro einstellungen(conf, personen, kats_alle, kats_an, faktor, start) %}
+<form method="post" action="{{ url_for('ausgleich_einstellungen') }}" style="display:grid;gap:10px;max-width:560px">
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <label style="flex:1 1 200px">Person A (ihr Anteil ist der Faktor)<br>
+      <select name="a" style="width:100%" required><option value="">– wählen –</option>{% for p in personen %}<option value="{{ p.id }}" {{ 'selected' if conf and conf.a.id==p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
+    <label style="flex:1 1 200px">Person B (Rest)<br>
+      <select name="b" style="width:100%" required><option value="">– wählen –</option>{% for p in personen %}<option value="{{ p.id }}" {{ 'selected' if conf and conf.b.id==p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
+  </div>
+  <label>Anteil von Person A in % (Standard für neue Monate)<br><input name="faktor" value="{{ ('%g'|format(conf.faktor)) if conf else faktor }}" inputmode="decimal" style="width:120px"></label>
+  <div>Diese Kategorien werden zusammengerechnet und nach dem Faktor geteilt:
+    <div class="kats-grid">{% for k in kats_alle|abc %}<label><input type="checkbox" name="kats" value="{{ k }}" {{ 'checked' if k in kats_an }}> {{ k }}</label>{% endfor %}</div>
+    <span class="muted" style="font-size:13px">„Für den anderen“ wird immer direkt (ohne Faktor) verrechnet. Es zählen nur Buchungen von Girokonten, die genau einer der beiden Personen zugeordnet sind – gemeinsame Konten (z. B. das Baukonto) bleiben außen vor.</span></div>
+  {% if conf %}<label>Abrechnung ab Monat (ältere Monate gelten nicht als offen)<br><input name="start" value="{{ conf.start }}" placeholder="JJJJ-MM" pattern="\d{4}-\d{2}" style="width:120px"></label>{% endif %}
+  <div><button>Speichern</button></div>
+</form>
+{% endmacro %}
+{% block content %}
+{% if modus == 'keine_personen' %}
+<h1>Ausgleich</h1>
+<div class="card"><p style="margin:0">Der Ausgleich braucht zwei Personen mit eigener Anmeldung. Lege sie unter <a href="{{ url_for('personen') }}">Personen</a> an und ordne jeder Person ihr Girokonto zu.</p></div>
+
+{% elif modus == 'einrichten' %}
+<h1>Ausgleich einrichten</h1>
+<div class="card" style="margin-bottom:16px">
+  <p style="margin-top:0">Hier teilt ihr gemeinsame Ausgaben monatlich nach einem Faktor auf. Am Ende steht, wer wem wie viel überweist. Wähle die beiden Personen und den Anteil von Person A.</p>
+  <p class="muted" style="font-size:13px">Hinweis: Beide sehen im Ausgleich die Buchungen der gemeinsamen Kategorien des jeweils anderen. Alles andere bleibt weiterhin getrennt.</p>
+  {% if personen|length < 2 %}<p>Es gibt erst {{ personen|length }} Person – lege unter <a href="{{ url_for('personen') }}">Personen</a> eine zweite an.</p>{% else %}{{ einstellungen(none, personen, kats_alle, kats_an, faktor, '') }}{% endif %}
+</div>
+
+{% elif modus == 'fremd' %}
+<h1>Ausgleich</h1>
+<div class="card"><p style="margin:0">Der Ausgleich gehört {{ conf.a.name }} und {{ conf.b.name }}. Die Einstellungen kannst du als Administrator ändern, die Abrechnung sehen nur die beiden.</p></div>
+
+{% else %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+  <h1 style="margin:0">Ausgleich <span class="muted" style="font-weight:400">{{ label }}</span>
+    {% if bezahlt %}<span class="badge ok">bezahlt</span>{% elif laeuft %}<span class="badge">läuft noch</span>{% else %}<span class="badge">offen</span>{% endif %}</h1>
+  <form method="get" style="display:flex;gap:8px;align-items:center">
+    {% if vor %}<a class="btn" href="{{ url_for('ausgleich', m=vor) }}" title="Vormonat">←</a>{% endif %}
+    <select name="m" onchange="this.form.submit()">{% for mm in monate %}<option value="{{ mm }}" {{ 'selected' if mm==m }}>{{ mm[5:] }}/{{ mm[:4] }}</option>{% endfor %}</select>
+    {% if nach %}<a class="btn" href="{{ url_for('ausgleich', m=nach) }}" title="Folgemonat">→</a>{% endif %}
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  {% if erg.betrag < 0.005 %}
+    <div class="ergebnis">Ausgeglichen – niemand muss etwas überweisen.</div>
+  {% else %}
+    <div class="muted" style="font-size:13px">Ausgleich für {{ label }}</div>
+    <div class="ergebnis {{ 'neg' if erg.von_id == ich else 'pos' }}">
+      {% if erg.von_id == ich %}Du überweist {{ erg.an }} {{ erg.betrag|eur }}{% else %}{{ erg.von }} überweist dir {{ erg.betrag|eur }}{% endif %}
+    </div>
+    <div class="muted" style="font-size:13px">{{ erg.von }} → {{ erg.an }}{% if bezahlt and z.bezahlt_am %} · als bezahlt markiert am {{ lang_datum(z.bezahlt_am) }}{% endif %}</div>
+  {% endif %}
+  {% if laeuft %}<p class="muted" style="margin:8px 0 0">Vorläufiger Stand – der Monat ist noch nicht vorbei.</p>{% endif %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+    {% if bezahlt %}
+      <form method="post" action="{{ url_for('ausgleich_status') }}"><input type="hidden" name="m" value="{{ m }}"><input type="hidden" name="aktion" value="offen"><button class="sec">Wieder öffnen</button></form>
+      <span class="muted" style="font-size:13px">Die Zahlen sind eingefroren – spätere Importe ändern sie nicht.</span>
+    {% elif not laeuft %}
+      <form method="post" action="{{ url_for('ausgleich_status') }}"><input type="hidden" name="m" value="{{ m }}"><input type="hidden" name="aktion" value="bezahlt"><button>Als bezahlt markieren &amp; einfrieren</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Aufteilung <span class="muted" style="font-weight:400;font-size:13px">· {{ erg.a_name }} trägt {{ '%g'|format(erg.faktor) }} %, {{ erg.b_name }} {{ '%g'|format(100 - erg.faktor) }} %</span></h2>
+  <table class="ausgl">
+    <tr><th style="text-align:left">Kategorie</th><th>Gesamt</th><th>{{ erg.a_name }} zahlte</th><th>{{ erg.b_name }} zahlte</th><th>Anteil {{ erg.a_name }}</th><th>Anteil {{ erg.b_name }}</th></tr>
+    {% for k in erg.kats %}<tr><td style="text-align:left">{{ k.name }}</td><td>{{ k.gesamt|eur }}</td><td>{{ k.a|eur }}</td><td>{{ k.b|eur }}</td><td>{{ k.anteil_a|eur }}</td><td>{{ k.anteil_b|eur }}</td></tr>{% endfor %}
+    <tr><td style="text-align:left"><b>Summe</b></td><td><b>{{ erg.gesamt|eur }}</b></td><td><b>{{ erg.a_tot|eur }}</b></td><td><b>{{ erg.b_tot|eur }}</b></td><td><b>{{ erg.anteil_a|eur }}</b></td><td><b>{{ erg.anteil_b|eur }}</b></td></tr>
+  </table>
+  <div style="margin-top:14px;line-height:1.7">
+    <div>{{ erg.a_name }} hat {{ erg.a_tot|eur }} bezahlt, der Anteil wäre {{ erg.anteil_a|eur }}
+      → {% if erg.diff_a >= 0 %}<b>{{ erg.diff_a|eur }} zu viel</b>{% else %}<b>{{ (-erg.diff_a)|eur }} zu wenig</b>{% endif %}.</div>
+    <div>Für den anderen ausgegeben (ohne Faktor): {{ erg.a_name }} für {{ erg.b_name }} <b>{{ erg.fuer_a|eur }}</b>, {{ erg.b_name }} für {{ erg.a_name }} <b>{{ erg.fuer_b|eur }}</b>.</div>
+    <div>Gesamt: {% if erg.betrag < 0.005 %}<b>ausgeglichen</b>{% else %}<b>{{ erg.von }} überweist {{ erg.an }} {{ erg.betrag|eur }}</b>{% endif %}.</div>
+  </div>
+  {% if not bezahlt %}
+  <form method="post" action="{{ url_for('ausgleich_faktor') }}" class="filter" style="margin:14px 0 0;align-items:center">
+    <input type="hidden" name="m" value="{{ m }}">
+    <label>Anteil {{ erg.a_name }} nur für diesen Monat: <input name="faktor" value="{{ '' if faktor_monat is none else '%g'|format(faktor_monat) }}" placeholder="{{ '%g'|format(conf.faktor) }}" inputmode="decimal" style="width:90px"> %</label>
+    <button class="sec">Übernehmen</button>
+    <span class="muted" style="font-size:13px">leer = Standard ({{ '%g'|format(conf.faktor) }} %)</span>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Buchungen dahinter <span class="muted" style="font-weight:400;font-size:13px">· {{ erg.buchungen|length }}</span></h2>
+  {% for k in erg.kats + [{'name': 'Für den anderen'}] %}
+    {% set liste = erg.buchungen|selectattr('kat', 'equalto', k.name)|list %}
+    {% if liste %}
+    <details style="margin-bottom:6px"><summary style="cursor:pointer"><b>{{ k.name }}</b> <span class="muted">({{ liste|length }})</span></summary>
+      <table style="margin-top:6px">{% for b in liste %}<tr>
+        <td style="white-space:nowrap">{{ lang_datum(b.datum) }}</td>
+        <td>{{ b.gp }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td>
+        <td class="muted">{{ erg.a_name if b.zahler == 'a' else erg.b_name }}</td>
+        <td class="r {{ 'pos' if b.betrag > 0 else '' }}">{{ b.betrag|eur }}</td></tr>{% endfor %}</table>
+    </details>
+    {% endif %}
+  {% endfor %}
+  {% if not erg.buchungen %}<p class="muted" style="margin:0">In diesem Monat gibt es keine Buchungen in diesen Kategorien. Ordne Buchungen unter <a href="{{ url_for('buchungen') }}">Buchungen</a> (oder per Regel) den Kategorien zu – auch „Gemeinsame Freizeit“, „Gemeinsame Geschenke“ und „Für den anderen“.</p>{% endif %}
+</div>
+
+{% if verlauf %}
+<div class="card" style="margin-bottom:16px">
+  <h2>Verlauf</h2>
+  <table>
+    {% for v in verlauf %}<tr>
+      <td><a href="{{ url_for('ausgleich', m=v.monat) }}">{{ v.label }}</a></td>
+      <td>{% if v.betrag < 0.005 %}<span class="muted">ausgeglichen</span>{% else %}{{ v.von }} → {{ v.an }}{% endif %}</td>
+      <td class="r {{ 'neg' if v.ich_zahle else 'pos' }}">{{ v.betrag|eur if v.betrag >= 0.005 else '–' }}</td>
+      <td class="r">{% if v.bezahlt %}<span class="badge ok">bezahlt</span>{% elif v.betrag >= 0.005 %}<span class="badge">offen</span>{% endif %}</td>
+    </tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<details class="card">
+  <summary style="cursor:pointer"><b>Einstellungen</b> <span class="muted">· Personen, Faktor, Kategorien</span></summary>
+  <div style="margin-top:12px">{{ einstellungen(conf, personen, kats_alle, kats_an, 50, '') }}</div>
+  <p class="muted" style="font-size:13px;margin-bottom:0">Der Standard-Faktor gilt für alle Monate, die noch nicht eingefroren sind. Ändere ihn, wenn sich euer Netto verschoben hat; ein bereits als bezahlt markierter Monat bleibt unverändert.</p>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% macro darlehen_form(d, aktion) %}
+<form method="post" action="{{ url_for('haus_darlehen') }}">
+  <input type="hidden" name="aktion" value="{{ aktion }}">{% if d %}<input type="hidden" name="id" value="{{ d.id }}">{% endif %}
+  <div class="hform">
+    <label>Name<input name="name" value="{{ d.name if d else '' }}" placeholder="z. B. Hausdarlehen" required></label>
+    <label>Darlehensbetrag (€)<input name="betrag" value="{{ ('%.2f'|format(d.betrag)).replace('.', ',') if d else '' }}" inputmode="decimal" required></label>
+    <label>Sollzins (% p. a.)<input name="zins" value="{{ ('%g'|format(d.zins)).replace('.', ',') if d else '' }}" inputmode="decimal" required></label>
+    <label>Monatliche Rate (€)<input name="rate" value="{{ ('%.2f'|format(d.rate)).replace('.', ',') if d else '' }}" inputmode="decimal" placeholder="oder Tilgung →"></label>
+    <label>Anfängliche Tilgung (% p. a.)<input name="tilgung" inputmode="decimal" placeholder="falls keine Rate"></label>
+    <label>Erste Rate am<input type="date" name="start" value="{{ d.start if d else '' }}" required></label>
+    <label>Zinsbindung bis<input type="date" name="zinsbindung_bis" value="{{ d.zinsbindung_bis or '' if d else '' }}"></label>
+    <label>Zins danach (% p. a., Annahme)<input name="folgezins" value="{{ ('%g'|format(d.folgezins)).replace('.', ',') if d and d.folgezins is not none else '' }}" inputmode="decimal"></label>
+    <label>Notiz<input name="notiz" value="{{ d.notiz or '' if d else '' }}"></label>
+    <label>Monatliche Sondertilgung (€)<input name="sonder_monatlich" value="{{ ('%.2f'|format(d.sonder_monatlich)).replace('.', ',') if d and d.sonder_monatlich is not none else '' }}" inputmode="decimal" placeholder="leer = automatisch erkennen"></label>
+    {% if dkonten %}<label>Darlehenskonto (Import)<select name="konto"><option value="">– keins –</option>{% for k in dkonten %}<option value="{{ k.id }}" {{ 'selected' if d and d.konto_id==k.id }}>{{ k.name }}</option>{% endfor %}</select></label>{% endif %}
+  </div>
+  <button>{{ 'Speichern' if d else 'Darlehen anlegen' }}</button>
+</form>
+{% endmacro %}
+{% block content %}
+<h1>Haus</h1>
+
+{% if konten %}
+<div class="row">
+  <div class="card kpi"><div class="l">Kontostand Haus</div><div class="v">{{ konto_summe|eur }}</div><div class="muted" style="font-size:13px">{{ konten|map(attribute='name')|join(', ') }}</div></div>
+  {% if darlehen %}
+  <div class="card kpi"><div class="l">Restschuld Darlehen</div><div class="v neg">{{ rest_summe|eur }}</div><div class="muted" style="font-size:13px">{% if rate_summe %}Rate zusammen {{ rate_summe|eur }} / Monat{% else %}{{ darlehen|length }} Darlehen{% endif %}</div></div>
+  {% endif %}
+  <div class="card kpi"><div class="l">Ausgaben Haus je Monat</div><div class="v">{{ (kosten_summe / n)|eur }}</div><div class="muted" style="font-size:13px">Ø der letzten {{ n }} {{ 'Monats' if n==1 else 'Monate' }}; Einzahlungen Ø {{ (einzahl / n)|eur }}</div></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Baukonto im Verlauf</h2>
+  <div id="verlauf"></div>
+  <table class="konten" style="margin-top:8px">
+    {% for s in stand %}<tr><td>{{ s.name }}</td><td class="r">{% if s.stand is not none %}{{ s.stand|eur }}{% else %}<span class="muted">Kontostand unbekannt</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Wofür das Geld draufgeht <span class="muted" style="font-weight:400;font-size:13px">· {{ n }} {{ 'Monat' if n==1 else 'Monate' }}{% if fenster %} ({{ monat_label(fenster[0]) }} – {{ monat_label(fenster[-1]) }}){% endif %}</span></h2>
+  <table>
+    <tr><th>Kategorie</th><th class="r">Summe</th><th class="r">Ø / Monat</th></tr>
+    {% for k in kosten %}<tr><td>{{ k.name }}</td><td class="r">{{ k.summe|eur }}</td><td class="r">{{ (k.summe / n)|eur }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">Noch keine Ausgaben auf den Haus-Konten.</td></tr>{% endfor %}
+    <tr><td><b>Ausgaben gesamt</b></td><td class="r"><b>{{ kosten_summe|eur }}</b></td><td class="r"><b>{{ (kosten_summe / n)|eur }}</b></td></tr>
+    <tr><td>Einzahlungen</td><td class="r pos">{{ einzahl|eur }}</td><td class="r pos">{{ (einzahl / n)|eur }}</td></tr>
+  </table>
+  <p class="muted" style="margin:8px 0 0;font-size:13px">Die Kategorien kommen aus deinen <a href="{{ url_for('regeln_seite') }}">Regeln</a> (z. B. „strom“ → Wohnen &amp; Kredit). Für eigene Posten wie Rücklagen oder Internet einfach Regeln anlegen.</p>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Letzte Buchungen</h2>
+  <table class="buch">
+    <tr class="kopf"><th>Datum</th><th>Gegenpartei / Zweck</th><th>Konto</th><th class="r">Betrag</th></tr>
+    {% for b in letzte %}<tr><td>{{ lang_datum(b.datum) }}</td><td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td><td class="muted">{{ b.konto }}</td><td class="r {{ 'pos' if b.betrag>0 }}">{{ b.betrag|eur }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Noch keine Buchungen – importiere die Umsatzliste unter <a href="{{ url_for('import_seite') }}">Import</a>.</td></tr>{% endfor %}
+  </table>
+  <p style="margin:8px 0 0;font-size:13px"><a href="{{ url_for('buchungen', konto=konten[0].id, haus=1) }}">Alle Buchungen ansehen →</a></p>
+</div>
+{% else %}
+<div class="card" style="margin-bottom:16px"><p style="margin:0">Noch kein Haus-Konto. Lege unter <a href="{{ url_for('import_seite') }}">Import → Konten</a> dein Baukonto an oder hake bei einem bestehenden Konto „Haus-Konto“ an. Es erscheint dann hier und wird in Übersicht, Auswertung und Vermögen nicht mitgerechnet.</p></div>
+{% endif %}
+
+{% if anteile %}
+<details class="card" style="margin-bottom:16px" {{ 'open' if anteile_summe[0] or anteile_summe[1] }}>
+  <summary style="cursor:pointer"><b>Anteile</b> <span class="muted">· Eigentum und Darlehen je Person</span></summary>
+  <form method="post" action="{{ url_for('haus_anteile') }}" style="margin-top:10px">
+    <div style="overflow-x:auto"><table class="jahre">
+      <tr><th>Person</th><th>Eigentum %</th><th>Darlehen %</th><th>Restschuld</th><th>Rate / Monat</th><th>Anteil Kontostand</th>{% if haus_wert %}<th>Eigenkapital</th>{% endif %}</tr>
+      {% for a in anteile %}<tr><td>{{ a.name }}</td>
+        <td><input name="e_{{ a.id }}" value="{{ ('%g'|format(a.eigentum))|replace('.', ',') }}" inputmode="decimal" style="width:70px"></td>
+        <td><input name="d_{{ a.id }}" value="{{ ('%g'|format(a.darlehen))|replace('.', ',') }}" inputmode="decimal" style="width:70px"></td>
+        <td>{{ a.rest|eur }}</td><td>{{ a.rate|eur }}</td><td>{{ a.konto|eur }}</td>{% if haus_wert %}<td>{{ a.eigenkapital|eur }}</td>{% endif %}</tr>{% endfor %}
+    </table></div>
+    <div class="hform"><label>Immobilienwert (€, optional, für das Eigenkapital)<input name="wert" value="{{ haus_wert }}" inputmode="decimal"></label></div>
+    {% if (anteile_summe[0] and (anteile_summe[0] - 100)|abs > 0.01) or (anteile_summe[1] and (anteile_summe[1] - 100)|abs > 0.01) %}<div class="warn">Die Anteile ergeben zusammen {{ '%g'|format(anteile_summe[0]) }} % Eigentum und {{ '%g'|format(anteile_summe[1]) }} % Darlehen – meist sollten es je 100 % sein.</div>{% endif %}
+    <button>Speichern</button>
+  </form>
+</details>
+{% endif %}
+
+<h2 id="darlehen" style="margin-top:24px">Darlehen</h2>
+{% for k in ohne_darlehen %}<div class="card" style="margin-bottom:16px"><p style="margin:0 0 8px">Das Darlehenskonto <b>{{ k.name }}</b> ist noch keinem Darlehen zugeordnet. Die App kann es aus den importierten Buchungen anlegen (Restschuld, Rate, Sondertilgungen); nur Sollzins und Zinsbindung musst du ergänzen.</p>
+  <form method="post" action="{{ url_for('haus_aus_konto') }}"><input type="hidden" name="konto" value="{{ k.id }}"><button>Darlehen aus Buchungen anlegen</button></form></div>{% endfor %}
+{% for x in darlehen %}{% set d = x.d %}
+<div class="card" style="margin-bottom:16px">
+  <h2 style="margin-top:0">{{ d.name }} <span class="muted" style="font-weight:400;font-size:13px">· {{ ('%g'|format(d.zins)).replace('.', ',') }} % · Rate {{ d.rate|eur }}{% if d.notiz %} · {{ d.notiz }}{% endif %}</span></h2>
+  {% if d.zins == 0 %}<div class="warn">Sollzins fehlt: Der Zins steht nicht in der Bank-Datei. Bitte unter „Darlehen bearbeiten“ eintragen (und die Zinsbindung), sonst rechnet der Plan ohne Zinsen.</div>{% endif %}
+  {% if d.rate == 0 %}<div class="warn">Die Rate konnte nicht aus den Buchungen erkannt werden – bitte unter „Darlehen bearbeiten“ eintragen.</div>{% endif %}
+  {% if x.sonder_mon %}<p style="margin:0 0 8px;font-size:14px">Laufende Sondertilgung: <b>{{ x.sonder_mon|eur }}</b> pro Monat{% if x.sonder_mon_auto %} <span class="muted">(automatisch aus den Buchungen erkannt, im Plan ab jetzt fortgeschrieben)</span>{% endif %}</p>{% endif %}
+  {% if not x.gestartet %}<p class="muted">Startet erst im {{ monat_label(d.start[:7]) }}.</p>{% endif %}
+  <div class="mini">
+    <div><div class="l">{% if x.bank %}Restschuld laut Bank <span class="muted">({{ lang_datum(x.bank.datum) }})</span>{% else %}Restschuld (rechnerisch){% endif %}</div><div class="v">{{ x.rest_heute|eur }}</div></div>
+    <div><div class="l">Bereits getilgt</div><div class="v">{{ x.getilgt|eur }} <span class="muted" style="font-size:13px;font-weight:400">({{ '%.1f'|format(x.prozent)|replace('.', ',') }} %)</span></div></div>
+    {% if x.ende %}<div><div class="l">Voraussichtlich abbezahlt</div><div class="v">{{ monat_label(x.ende) }}</div></div>{% endif %}
+    {% if x.rest_zb is not none %}<div><div class="l">Restschuld Ende Zinsbindung ({{ monat_label(d.zinsbindung_bis[:7]) }})</div><div class="v">{{ x.rest_zb|eur }}</div></div>{% endif %}
+  </div>
+  {% if x.bank %}<p class="muted" style="margin:0 0 6px;font-size:13px">Stand aus dem Import von „{{ x.konto.name }}“. Die Prognose unten rechnet von diesem Wert aus weiter.</p>{% endif %}
+  <div class="prog"><div style="width:{{ [x.prozent, 100]|min }}%"></div></div>
+  <div class="mini">
+    <div><div class="l">Zinsen bisher</div><div class="v">{{ x.zins_bisher|eur }}</div></div>
+    <div><div class="l">Zinsen bis zum Ende</div><div class="v">{{ x.zins_gesamt|eur }}</div></div>
+    <div><div class="l">Sondertilgungen bisher</div><div class="v">{{ x.sonder_summe|eur }}</div></div>
+  </div>
+  {% if x.warnung %}<div class="warn">Die Rate reicht nach dem Zinswechsel nicht mehr aus, um das Darlehen zu tilgen – der Plan bricht ab. Rate oder Folgezins prüfen.</div>{% endif %}
+  <div id="dl{{ d.id }}"></div>
+
+  <form method="get" class="filter" style="margin:12px 0 0;align-items:center" action="{{ url_for('haus') }}#dl{{ d.id }}">
+    {% for k, v in extra_arg.items() if k != d.id %}<input type="hidden" name="extra_{{ k }}" value="{{ v }}">{% endfor %}
+    <label>Was wäre, wenn ich jedes Jahr im Dezember zusätzlich <input name="extra_{{ d.id }}" value="{{ ('%g'|format(extra_arg[d.id]))|replace('.', ',') if d.id in extra_arg else '' }}" inputmode="decimal" style="width:100px"> € sondertilge?</label>
+    <button class="sec">Berechnen</button>
+  </form>
+  {% if x.extra %}<p style="margin:8px 0 0">Mit {{ x.extra.betrag|eur }} pro Jahr wärst du <b>{{ x.extra.monate_frueher // 12 }} Jahre und {{ x.extra.monate_frueher % 12 }} Monate früher</b> fertig (Ende {{ monat_label(x.extra.ende) }}) und sparst <b>{{ x.extra.zins_gespart|eur }}</b> Zinsen.</p>{% endif %}
+
+  <details class="dl"><summary style="cursor:pointer"><b>Tilgungsplan nach Jahren</b></summary>
+    <div style="overflow-x:auto;margin-top:8px"><table class="jahre"><tr><th>Jahr</th><th>Zinsen</th><th>Tilgung</th><th>Sonder</th><th>Restschuld</th></tr>
+      {% for j in x.jahre %}<tr><td>{{ j.jahr }}</td><td>{{ j.zins|eur }}</td><td>{{ j.tilgung|eur }}</td><td>{{ j.sonder|eur if j.sonder > 0.005 else '–' }}</td><td>{{ j.rest|eur }}</td></tr>{% endfor %}
+    </table></div>
+    <p class="muted" style="font-size:13px;margin:8px 0 0">Berechnet monatlich (Zins = Restschuld × Sollzins ÷ 12). Banken rechnen im Detail etwas anders; trage deshalb unten gelegentlich die Restschuld aus dem Jahreskontoauszug ein, dann rechnet die App von dort weiter.</p>
+  </details>
+
+  <details class="dl"><summary style="cursor:pointer"><b>Sondertilgungen</b> <span class="muted">({{ x.sonder|length }})</span></summary>
+    <table style="margin-top:8px">{% for s in x.sonder %}<tr><td>{{ lang_datum(s.datum) }}</td><td>{{ s.notiz or '' }}</td><td class="r">{{ s.betrag|eur }}</td>
+      <td class="r"><form method="post" action="{{ url_for('haus_sonder') }}"><input type="hidden" name="aktion" value="loeschen"><input type="hidden" name="id" value="{{ s.id }}"><button class="sec">×</button></form></td></tr>{% endfor %}</table>
+    <form method="post" action="{{ url_for('haus_sonder') }}" class="hform"><input type="hidden" name="aktion" value="neu"><input type="hidden" name="darlehen" value="{{ d.id }}">
+      <label>Datum<input type="date" name="datum" required></label><label>Betrag (€)<input name="betrag" inputmode="decimal" required></label><label>Notiz<input name="notiz"></label>
+      <label>&nbsp;<button>Hinzufügen</button></label></form>
+  </details>
+
+  {% if x.buchungen %}<details class="dl"><summary style="cursor:pointer"><b>Buchungen auf dem Darlehenskonto</b> <span class="muted">(letzte {{ x.buchungen|length }})</span></summary>
+    <table style="margin-top:8px">{% for b in x.buchungen %}<tr><td style="white-space:nowrap">{{ lang_datum(b.datum) }}</td><td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td><td class="r {{ 'pos' if b.betrag>0 }}">{{ b.betrag|eur }}</td></tr>{% endfor %}</table>
+    <p style="margin:8px 0 0;font-size:13px"><a href="{{ url_for('buchungen', konto=x.konto.id, haus=1) }}">Alle ansehen →</a></p></details>{% endif %}
+  <details class="dl"><summary style="cursor:pointer"><b>Restschuld-Stände</b> <span class="muted">({{ x.staende|length }}) · aus dem Kontoauszug der Bank</span></summary>
+    <table style="margin-top:8px">{% for s in x.staende %}<tr><td>{{ lang_datum(s.datum) }}</td><td class="r">{{ s.rest|eur }}</td>
+      <td class="r"><form method="post" action="{{ url_for('haus_stand') }}"><input type="hidden" name="aktion" value="loeschen"><input type="hidden" name="id" value="{{ s.id }}"><button class="sec">×</button></form></td></tr>{% endfor %}</table>
+    <form method="post" action="{{ url_for('haus_stand') }}" class="hform"><input type="hidden" name="darlehen" value="{{ d.id }}">
+      <label>Stand am<input type="date" name="datum" required></label><label>Restschuld (€)<input name="rest" inputmode="decimal" required></label>
+      <label>&nbsp;<button>Speichern</button></label></form>
+  </details>
+
+  <details class="dl"><summary style="cursor:pointer"><b>Darlehen bearbeiten</b></summary>
+    <div style="margin-top:8px">{{ darlehen_form(d, 'aendern') }}</div>
+    <form method="post" action="{{ url_for('haus_darlehen') }}" onsubmit="return confirm('Darlehen „{{ d.name }}“ mit allen Sondertilgungen und Ständen löschen?')" style="margin-top:8px">
+      <input type="hidden" name="aktion" value="loeschen"><input type="hidden" name="id" value="{{ d.id }}"><button class="sec">Darlehen löschen</button></form>
+  </details>
+</div>
+{% endfor %}
+
+{% if vorschlaege and darlehen %}
+<div class="card" style="margin-bottom:16px">
+  <h2>Mögliche Sondertilgungen in deinen Buchungen</h2>
+  <table>{% for b in vorschlaege %}<tr><td>{{ lang_datum(b.datum) }}</td><td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td><td class="r">{{ b.betrag|abs|eur }}</td>
+    <td><form method="post" action="{{ url_for('haus_sonder') }}" style="display:flex;gap:6px"><input type="hidden" name="aktion" value="buchung"><input type="hidden" name="buchung" value="{{ b.id }}">
+      <select name="darlehen">{% for x in darlehen %}<option value="{{ x.d.id }}">{{ x.d.name }}</option>{% endfor %}</select><button class="sec">Übernehmen</button></form></td>
+    <td><form method="post" action="{{ url_for('haus_sonder') }}"><input type="hidden" name="aktion" value="nein"><input type="hidden" name="buchung" value="{{ b.id }}"><button class="sec" title="Das ist keine Sondertilgung – nicht mehr vorschlagen">Nein</button></form></td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+{% if nein_anzahl and darlehen %}<form method="post" action="{{ url_for('haus_sonder') }}" style="margin:0 0 16px"><input type="hidden" name="aktion" value="nein_zurueck"><span class="muted" style="font-size:13px">{{ nein_anzahl }} Vorschlag/Vorschläge abgelehnt.</span> <button class="sec">Wieder anzeigen</button></form>{% endif %}
+
+<details class="card" {{ 'open' if not darlehen }}>
+  <summary style="cursor:pointer"><b>Neues Darlehen anlegen</b></summary>
+  <div style="margin-top:10px">{{ darlehen_form(none, 'anlegen') }}</div>
+  <p class="muted" style="font-size:13px;margin:8px 0 0">Den Export vom Darlehenskonto der Bank importierst du unter Import: dort ein Konto vom Typ „Darlehen“ anlegen, die CSV hochladen und das Konto hier beim Darlehen auswählen. Gib entweder die monatliche Rate ein oder die anfängliche Tilgung in % (Rate = Betrag × (Zins + Tilgung) ÷ 12). „Erste Rate am“ ist der Termin der ersten Zahlung.</p>
+</details>
+{% endblock %}
+{% block scripts %}
+<script>
+{% if konten %}const VERLAUF = {{ verlauf|tojson }};
+linien(document.getElementById("verlauf"), [{name: "Baukonto", punkte: VERLAUF, farbe: "var(--c1)"}]);{% endif %}
+{% for x in darlehen %}
+linien(document.getElementById("dl{{ x.d.id }}"), [{name: "Restschuld", punkte: {{ x.punkte|tojson }}, farbe: "var(--c2)"}{% if x.extra %}, {name: "mit Sondertilgung", punkte: {{ x.extra.punkte|tojson }}, farbe: "var(--c3)"}{% endif %}], 220);
+{% endfor %}
+</script>
+{% endblock %}

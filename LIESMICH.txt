@@ -1,0 +1,231 @@
+Finanzen lokal
+==============
+Mac:     start.command doppelklicken (beim ersten Mal: Rechtsklick > Öffnen)
+Windows: start.bat doppelklicken
+Voraussetzung: Python 3. Beim ersten Start wird Flask automatisch in einen lokalen Ordner (venv) installiert.
+Die App öffnet sich im Browser: http://127.0.0.1:5055
+
+Ablauf: DKB-CSV exportieren > Import > Buchungen prüfen > Regeln anlegen > Übersicht.
+Umsatzlisten (Giro, Tagesgeld) und Depot-Exporte werden im Import hochgeladen. Depot-Dateien erkennt die App
+selbst. Jeder Depot-Export ist ein Stichtag und baut den Verlauf auf; Giro und Tagesgeld werden aus
+Kontostand und Buchungen rückwärts berechnet.
+
+SPARTÖPFE
+---------
+Unter "Spartöpfe" legst du Töpfe an (z. B. Haus, Kleidung, Notgroschen), wählst das Konto (Standard: Tagesgeld)
+und optional Ziel und Anfangsbestand. Weitere Sparkonten (z. B. das einer weiteren Person) legst du unter "Import" an.
+Befüllt werden Töpfe über die Buchungen auf dem SPARKONTO: Dauerauftrag mit Zweck "Haus" > Regel
+(Verwendungszweck enthält "haus" > Sparen > Topf Haus) oder per Dropdown unter "Buchungen".
+Dafür muss die Umsatzliste des Sparkontos importiert sein. Manuelle Einzahlungen/Entnahmen gehen auch.
+
+ÜBERSICHT: GEHALT ZU GEHALT
+---------------------------
+Die Übersicht rechnet standardmäßig von Gehaltseingang zu Gehaltseingang (oben umschaltbar auf Kalendermonat).
+Dafür muss der Gehaltseingang die Kategorie "Gehalt" haben (Regel z. B. Gegenpartei = dein Arbeitgeber).
+Mehrere Gehaltszahlungen innerhalb von 10 Tagen (z. B. Bonus) zählen zur selben Periode.
+
+AUSWERTUNG
+----------
+Die Seite "Auswertung" zeigt dieselben Kennzahlen wie die Übersicht, aber über mehrere Perioden: für den gesamten
+Zeitraum oder für ein Jahr (Dropdown, Standard = aktuelles Jahr). Im Modus "Gehalt zu Gehalt" zählen Perioden,
+die im gewählten Jahr beginnen; im Modus "Kalendermonat" das Kalenderjahr. Unten stehen die größten Einzelausgaben.
+
+GELDFLUSS (SANKEY) UND SPAREN IM DETAIL
+---------------------------------------
+Übersicht und Auswertung zeigen ein Geldfluss-Diagramm: links die Quellen (Gehalt, Erstattungen, ggf. Guthaben aus der
+Vorperiode), in der Mitte "Verfügbar", rechts die Ausgabenkategorien, "Sparen" und "Bleibt auf dem Konto". Ist eine
+Periode im Minus, erscheint "Guthaben aus Vorperiode" als Quelle. Klick auf ein Ziel zeigt die Buchungen, Hover die Beträge.
+Die Aufteilung von "Sparen" auf Spartöpfe erscheint nur, wenn sie eindeutig aufgeht (keine Rückbuchungen/Buchungen ohne Topf).
+Die Karte "Gespart" ist anklickbar. Darunter listet "Sparen im Detail" alle Zu- und Abflüsse: aufs Sparkonto/Depot gebucht,
+zurück aufs Girokonto, netto, je Topf.
+"Veränderung Girokonto" = Einnahmen - Ausgaben - Gespart = Änderung des Kontostands in der Periode (nicht der Stand selbst);
+darunter steht Kontostand Anfang -> Ende.
+
+MONATE (MONATSABSCHLUSS)
+------------------------
+Unter "Monate" wählst du einen beliebigen Kalendermonat (Dropdown oder Pfeile). Oben stehen die Kontostände aller Konten
+am Monatsanfang (Stand vor den Buchungen des 01.) und am Monatsende, mit Veränderung und Gesamtvermögen. Darunter:
+Einnahmen, Ausgaben, Gespart, Geldfluss (Sankey), Kategorien und die Sparbuchungen des Monats.
+Giro/Tagesgeld werden aus bekannten Kontoständen und Buchungen berechnet, beim Depot gilt der nächste Export-Stichtag.
+
+PERSONEN UND KONTEN
+-------------------
+Unter "Personen" (nur Administratoren) legst du Personen mit Namen und eigenem Passwort an und ordnest ihnen Konten zu.
+Ein Konto kann mehreren Personen zugeordnet sein (gemeinsames Konto). Jede Person sieht nur ihre Konten: Übersicht,
+Auswertung, Monate, Buchungen, Vermögen, Spartöpfe, Import und Export beziehen sich nur auf diese Konten.
+Ersteinrichtung: Beim ersten Aufruf von "Personen" legst du die erste Person an. Sie wird Administrator, bekommt alle
+bisherigen Konten und ist gleich angemeldet; ab dann braucht jeder einen Login. Neue Konten (Import) gehören automatisch
+der anlegenden Person. Regeln (Stichwort -> Kategorie) gelten für alle gemeinsam. Datenbank sichern/einspielen und
+Updates dürfen nur Administratoren. Jede Person kann ihr Passwort unter dem Namen oben rechts ändern.
+Passwort vergessen (Administrator): im Add-on im Feld "Passwort" den Wert reset:NEUESPASSWORT eintragen und die App neu
+starten; danach das Feld wieder leeren. (Ohne Add-on: Umgebungsvariable FINANZ_ADMIN_RESET beim Start setzen.)
+
+BETRIEB AUF EINEM SERVER
+------------------------
+Umgebungsvariablen: FINANZ_HOST (z. B. 0.0.0.0 fürs Heimnetz), FINANZ_PORT, FINANZ_DB, FINANZ_PASSWORT (optional, HTTP-Login).
+Home Assistant OS: siehe das separate Add-on-Paket (finanz-addon.zip). Datenbank-Umzug: Import > Datenbank einspielen.
+Updates im Server-Betrieb: Import > Programm-Version > Update-ZIP hochladen (App startet selbst neu).
+Die Datenbank nicht auf ein Netzlaufwerk (SMB) legen, nur Sicherungen dorthin kopieren.
+
+macOS-HINWEIS: Wenn start.command blockiert wird, im Ordner einmal ausführen:
+  xattr -dr com.apple.quarantine . && chmod +x start.command
+
+NEU IN VERSION 1.5.12 - 1.5.14
+-------------------------------
+- Regel-Vorschau warnt bei Buchungen an eigene Konten (folgen der Kontoeinstellung, nicht der Regel).
+- Fix: "Von Hand gesetzte ueberschreiben" loescht keine Handeinstellung bei Buchungen an eigene Konten.
+- Spartoepfe: Pro Konto unter Import -> Konten "fuer Spartoepfe nutzen". Standard: Sparkonten
+  ohne Haus-Konto-Markierung. Nur solche Konten erscheinen bei neuen Toepfen, in der Hinweiszeile
+  "Sparbuchungen ohne Topf" und mit Topf-Auswahl bei den Buchungen.
+
+NEU IN VERSION 1.5.11
+---------------------
+- Regeln: Haekchen "Von Hand gesetzte Buchungen ueberschreiben" (im Regel-Dialog bei Buchungen und
+  auf der Seite Regeln). Betrifft nur Buchungen, die zur neuen Regel passen; aufgeteilte bleiben.
+- Update-/Datenbank-Upload wieder mit Dateityp-Filter (.zip bzw. .db).
+
+NEU IN VERSION 1.5.9
+--------------------
+- Buchungen: Mehrfachauswahl per Haekchen (Shift-Klick waehlt einen Bereich, Kopf-Haekchen alle).
+  Fuer die Auswahl: Kategorie setzen, Steuer-Art setzen/entfernen, gleiche Aufteilung
+  (feste Betraege, der letzte Teil bekommt je Buchung den Rest).
+
+NEU IN VERSION 1.5.8
+--------------------
+- Knopf "Werte verbergen" oben rechts: zeichnet alle Betraege, Prozentwerte und Kennzahlen unscharf
+  (auch in Diagrammen und Tooltips), z. B. zum Vorzeigen. Bleibt beim Seitenwechsel aktiv.
+- Update-/Datenbank-Upload: Dateiauswahl ohne Typfilter (kein ausgegrautes Fenster mehr).
+
+NEU IN VERSION 1.5.5 - 1.5.7
+-----------------------------
+- Notgroschen: Anzeige der gezaehlten Perioden, eigener Monatswert moeglich (Reiter Vermoegen).
+- Haus: Vorschlaege fuer Sondertilgungen lassen sich mit "Nein" ablehnen.
+- Buchungen aufteilen: Button "Aufteilen" je Buchung (z. B. Rate + Sondertilgung); die Summe bleibt
+  gleich, "Teilung" hebt die Aufteilung wieder auf. Erneuter Import legt die Buchung nicht doppelt an.
+
+NEU IN VERSION 1.5.4
+--------------------
+- Fixkosten: Button "Keine Fixkosten" je Zeile (z. B. Ausgleich an den Partner); ausgeblendete
+  stehen unten und lassen sich wieder anzeigen.
+- Eigene Kategorien: Reiter Regeln -> "Eigene Kategorien" (zaehlt als Ausgabe).
+- Luecken-Pruefung: "Ist so - bestaetigen" blendet einen Hinweis dauerhaft aus (wieder einblenbar).
+- Import-Seite: Protokoll ohne Ueberlauf, Konten als eigene Kaesten.
+
+NEU IN VERSION 1.5.3
+--------------------
+Darlehen entsteht automatisch: Beim Import der Volksbank-CSV eines Kontos vom Typ
+"Darlehen" legt die App das Darlehen im Reiter Haus selbst an (Darlehensbetrag und Start
+aus den Buchungen, Rate aus den Tilgungsbuchungen, Restschuld aus dem Saldo,
+Sondertilgungen aus den Gutschriften, regelmaessige "Sondertilgung monatlich" wird erkannt
+und im Plan fortgeschrieben). Nur Sollzins und Zinsbindung/Folgezins muessen von Hand
+eingetragen werden (bis dahin Hinweis "Sollzins fehlt"). Fuer ein bereits importiertes
+Konto: Reiter Haus -> "Darlehen aus Buchungen anlegen".
+
+NEU IN VERSION 1.5
+------------------
+HAUS: Konten mit Haken "Haus-Konto" (Import > Konten; ein Konto namens Baukonto wird beim Update automatisch markiert) erscheinen
+  im Reiter "Haus": Kontostand und Verlauf, Ausgaben nach Kategorie, Einzahlungen, letzte Buchungen.
+DARLEHEN: Betrag, Sollzins, Rate (oder anfängliche Tilgung), erste Rate, Zinsbindung und Folgezins eingeben. Die App rechnet Restschuld,
+  Tilgungsplan nach Jahren, Ende der Laufzeit, Zinsen und Restschuld am Ende der Zinsbindung. Sondertilgungen (auch aus Buchungen
+  übernehmbar) und Restschuld-Stände aus dem Bankauszug werden berücksichtigt; "Was wäre wenn" zeigt die Ersparnis durch Sondertilgung.
+DARLEHENSKONTO: Unter Import > Konto hinzufügen den Typ "Darlehen" wählen, die CSV der Bank dorthin importieren (Volksbank-Format, Beträge mit S/H werden verstanden)
+  und das Konto im Reiter Haus beim Darlehen auswählen. Der Kontostand der Bank gilt dann als Restschuld, der Plan rechnet von dort weiter.
+ANTEILE: Im Reiter Haus pro Person Eigentum % und Darlehen % eintragen (optional Immobilienwert): Restschuld, Rate, Kontostand und Eigenkapital je Person.
+MITRECHNEN: Unter Personen > Konten zuordnen gibt es pro Person und Konto zwei Haken: "sehen" und "mitrechnen" (Übersicht,
+  Auswertung, Vermögen). Haus-Konten werden dort standardmäßig nicht mitgerechnet.
+
+NEU IN VERSION 1.4
+------------------
+VOLKSBANK-IMPORT: CSV-Exporte der Volksbank (Kopfzeile "Bezeichnung Auftragskonto;...") werden automatisch erkannt. Kontostand
+  ("Saldo nach Buchung") und IBAN des Kontos werden übernommen; falsches Konto gewählt = Fehlermeldung statt Fehlbuchungen.
+AUSWERTUNG: Monate und Auswertung sind ein Reiter mit Umschalter Monat | Jahr | Gesamt (Standard: aktueller Monat),
+  Kontostände stehen in allen Ansichten.
+REGELN: Eine Regel kann zusätzlich die Steuer-Art setzen (z. B. "spende" -> Spenden); Buchungen landen automatisch in der Steuerliste.
+MENÜ: Regeln, Import und Personen stehen rechts abgesetzt.
+
+NEU IN VERSION 1.3
+------------------
+UMBUCHUNGEN: Unter Import > Konten pro Konto die IBAN eintragen und wählen, wie ein Übertrag auf dieses Konto zählt:
+  Sparen (Tagesgeld, Depot), Ausgabe in "Wohnen & Kredit" (z. B. Baukonto) oder reine Umbuchung (wird nicht mitgezählt).
+  Danach die Umsatzlisten des Girokontos einmal erneut importieren: die IBANs werden nachgetragen, Umbuchungen erkannt.
+IMPORT-PROTOKOLL: Jeder Import steht im Protokoll und lässt sich mit "Rückgängig" wieder entfernen.
+LÜCKEN-PRÜFUNG: Warnt, wenn Kontostände nicht zu den Buchungen passen oder Zeiträume ohne Buchungen auffallen.
+FIXKOSTEN: Wiederkehrende Zahlungen werden automatisch erkannt (monatlich bis jährlich), mit Preiserhöhungen und nächster Fälligkeit.
+STEUER: In Buchungen pro Zeile eine Steuer-Art wählen; unter "Steuer" steht die Jahresliste mit Summen, Notizen und CSV-Export.
+AUSGLEICH: Zwei Personen teilen gemeinsame Kategorien nach einem Faktor (einstellbar, auch pro Monat). "Für den anderen"
+  wird direkt verrechnet. Ab dem 1. des Folgemonats erscheint der Betrag auf der Übersicht; "bezahlt" friert den Monat ein.
+  Nur Girokonten, die genau einer der beiden Personen gehören, zählen (gemeinsame Konten wie das Baukonto nicht).
+APP-SYMBOL: Im Handy-Browser "Zum Home-Bildschirm" wählen, dann startet die App wie eine normale App.
+
+DOPPELTE BUCHUNGEN
+------------------
+Die CSV-Datei ist maßgeblich: Steht eine identische Zeile mehrfach in der Datei, werden alle übernommen. Beim erneuten
+Import (auch eines längeren Zeitraums) werden bereits vorhandene Buchungen erkannt und übersprungen.
+
+DEINE DATEN
+-----------
+Alles (Buchungen, Regeln, Stände) steckt in EINER Datei: daten/finanzen.db
+Die ZIP-Datei enthält keine Daten. Beim Start legt die App außerdem pro Tag eine Kopie in daten/backup an
+(die letzten 14 bleiben). Unter "Import" kannst du die Datenbank auch herunterladen.
+Anderer Speicherort, z. B. Netzlaufwerk: Umgebungsvariable FINANZ_DB=/pfad/finanzen.db setzen.
+
+UPDATE AUF EINE NEUE VERSION
+----------------------------
+1. App beenden.
+2. Die neue ZIP entpacken und die Dateien in den bestehenden Ordner kopieren (überschreiben).
+   Den Ordner "daten" (und "venv") NICHT löschen oder ersetzen.
+   Alternativ: neuen Ordner entpacken und den alten Ordner "daten" hineinkopieren.
+3. App starten. Neue Tabellen und Spalten werden automatisch ergänzt, Regeln und Buchungen bleiben erhalten.
+
+NEU IN VERSION 1.5.15 - 1.5.19
+- Überweisungen von/zu einem Haus-Konto (Baukonto, Darlehen) zählen automatisch als "Wohnen & Kredit" (Girokonto-Seite, Fixkosten) bzw. "Umbuchung" (Haus-Konto-Seite).
+- Haus-Konten erscheinen nicht mehr in Spartöpfen (Einstellung "für Spartöpfe nutzen" pro Konto).
+- Spartopf-Zuordnung ist unabhängig von der Kategorie.
+- Spartöpfe: pro Konto Links "alle Buchungen" / "Buchungen ohne Topf", Liste zugeordneter Buchungen zeigt bis zu 300.
+
+NEU IN VERSION 1.5.20
+- Buchungen von Haus-Konten (Baukonto, Darlehen) stehen nicht mehr in der normalen Buchungsliste, sondern nur noch auf der Haus-Seite (Links dort "Alle Buchungen ansehen").
+
+NEU IN VERSION 1.5.21
+- Spartöpfe vereinfacht: Sie verteilen nur den aktuellen Kontostand des Tagesgelds. Buchungen werden keinem Topf mehr zugeordnet (Auswahl in Buchungen und Regeln entfällt).
+- Der Betrag je Topf wird direkt eingetragen (Bearbeiten) bzw. per "Einzahlung / Entnahme manuell" angepasst. Bisherige Stände werden einmalig als Betrag übernommen.
+
+NEU IN VERSION 1.5.22
+- Import der DKB-Depotauszüge als PDF (Seite mit "Nominale / Wertpapierinformationen / Kurs / Kurswert"). Wird wie die CSV im Import hochgeladen.
+- Dafür braucht das Add-on das Programm pdftotext (Paket poppler-utils). Das geht NICHT per Update-ZIP, sondern nur einmalig durch Neu-Bauen des Add-ons mit dem neuen Dockerfile (finanz-addon.zip). Ohne das erscheint beim PDF-Upload ein Hinweis; die CSV-Importe funktionieren weiter.
+
+NEU IN VERSION 1.5.24
+- Depot-Diagramm: "Eingesetzt" wird nur noch für Stichtage gezeigt, an denen bei ALLEN Positionen der Einstand bekannt ist (vorher falsche Teilsumme, z. B. nach PDF-Import). "Eingesetzt" heißt: Stückzahl x Einstiegskurs aus dem Depot-Export, nicht manuell eingetragen.
+
+NEU IN VERSION 1.5.25
+- Neue Seite "Bargeld": Bargeld von Hand zubuchen (z. B. Abhebung) oder abbuchen (Barzahlung mit Kategorie). Bei einer Zubuchung kann eine Zahlung vom Girokonto zugewiesen werden; sie zählt dann als Umbuchung (nicht doppelt als Ausgabe). Das Bargeld-Konto wird beim ersten Buchen automatisch angelegt und fließt ins Vermögen ein.
+
+NEU IN VERSION 1.5.26 - 1.5.30
+- Bargeld-Seite (neben Buchungen), Import-Protokoll und Konten einklappbar.
+- Import von Sparkassen-Umsatzlisten (CSV mit "Auftragskonto", "Beguenstigter/Zahlungspflichtiger"). Vorgemerkte Umsätze werden übersprungen. Die Datei enthält keinen Kontostand: unter Vermögen einmal den aktuellen Stand eintragen.
+
+NEU IN VERSION 1.5.31
+- Vermögen: Konten ohne Kontostand zeigen direkt in der Kachel ein Feld zum Eintragen. Beim Import ohne Kontostand (z. B. Sparkasse) erscheint ein Hinweis.
+
+NEU IN VERSION 1.5.32
+- Ausgleich: "Freizeit / Shopping" ist keine Auswahl mehr und wird aus bestehenden Einstellungen entfernt; es bleibt "Gemeinsame Freizeit".
+
+NEU IN VERSION 1.5.33
+- Kategorien in allen Auswahllisten alphabetisch sortiert.
+- Regeln: neue Art "Gegenpartei UND Verwendungszweck" (beide Texte müssen vorkommen). Im Regel-Dialog an einer Buchung gibt es zwei Felder (Gegenpartei / Verwendungszweck) mit Vorschlägen zum Antippen; ein Feld = nur dieses Feld, beide = Kombi.
+- Regeln-Seite: "Erkannte Daueraufträge" (gleicher Betrag, gleiche Gegenpartei, mind. 3x regelmäßig, noch ohne Regel) mit Kategorie-Auswahl und Knopf "Regel anlegen".
+
+NEU IN VERSION 1.5.34
+- Regeln: Pro Text wählbar "enthält" oder "ist genau" (z. B. Verwendungszweck genau "Urlaub", aber nicht "Urlaub Sonderzahlung"). Im Regel-Dialog an der Buchung und im Regel-Formular. Genaue Regeln haben Vorrang vor "enthält"-Regeln.
+
+NEU IN VERSION 1.5.35
+- Navigation aufgeräumt: Übersicht, Auswertung, Buchungen, Fixkosten, (Ausgleich) bleiben oben; "Vermögen" (mit Spartöpfe, Bargeld, Haus) und "Mehr" (Steuer, Regeln, Import, Personen) sind Aufklappmenüs. Auf dem Handy bleibt alles in einer wischbaren Zeile.
+
+NEU IN VERSION 1.5.36
+- Ausgleich: Bargeld-Buchungen werden mitgerechnet (zählen für die Person, der das Bargeld-Konto gehört). Die Seite öffnet auf dem aktuellen Monat statt auf dem Vormonat.
+
+NEU IN VERSION 1.5.37
+- Handy: Alle Menüpunkte (auch Vermögen, Spartöpfe, Bargeld, Haus, Steuer, Regeln, Import) stehen wieder in der wischbaren Leiste; die Aufklappmenüs gibt es nur am Computer.
+
+NEU IN VERSION 1.5.38
+- Handy: Leiste zeigt nur noch Übersicht, Auswertung, Buchungen und "☰ Menü". Das Menü öffnet eine Liste mit allen anderen Seiten, "Werte verbergen" und Abmelden.

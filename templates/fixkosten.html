@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Fixkosten &amp; Abos</h1>
+{% if not aktiv_ and not beendet %}
+<div class="card"><p>Noch keine wiederkehrenden Zahlungen erkannt. Dafür braucht die App mindestens drei Monate Buchungen (jährliche Zahlungen: zwei Jahre).</p></div>
+{% else %}
+<div class="row">
+  <div class="card kpi"><div class="l">Fixkosten pro Monat</div><div class="v neg">{{ summe_monat|eur }}</div><div class="muted" style="font-size:13px">{{ aktiv_|length }} laufende Zahlungen, jährliche und vierteljährliche anteilig</div></div>
+  <div class="card kpi"><div class="l">pro Jahr</div><div class="v">{{ (summe_monat * 12)|eur }}</div></div>
+  <div class="card"><div class="l muted" style="font-size:13px">Nach Kategorie (pro Monat)</div>
+    <div class="chips">{% for k, v in je_kat %}<a href="{{ url_for('buchungen', kategorie=k) }}"><span class="tag">{{ k }}: {{ v|eur }}</span></a>{% endfor %}</div></div>
+</div>
+
+{% if bald %}
+<div class="card" style="margin-bottom:16px">
+  <h2>Demnächst fällig <span class="muted" style="font-weight:400;font-size:13px">· voraussichtlich in den nächsten 30 Tagen</span></h2>
+  <table>{% for f in bald %}<tr><td style="white-space:nowrap">{{ lang_datum(f.naechste) }}</td><td>{{ f.name }}</td><td class="r">{{ f.betrag|eur }}</td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Laufende Zahlungen</h2>
+  <table class="fix">
+    <tr class="kopf"><th>Zahlung</th><th>Rhythmus</th><th class="r">Betrag</th><th class="r">pro Monat</th><th>Nächste</th><th></th></tr>
+    {% for f in aktiv_ %}<tr>
+      <td><a href="{{ url_for('buchungen', q=f.suche) }}">{{ f.name }}</a><br><span class="muted" style="font-size:13px">{{ f.kat }}{% if f.zweck %} · {{ f.zweck }}{% endif %}</span></td>
+      <td>{{ f.rhythmus }}<br><span class="muted" style="font-size:12px">{{ f.anzahl }}× gebucht</span></td>
+      <td class="r">{% if f.schwankend %}≈ {{ f.mittel|eur }}<br><span class="muted" style="font-size:12px">schwankt</span>{% else %}{{ f.betrag|eur }}{% if f.vorher %}<br><span class="neg" style="font-size:12px" title="vorher {{ f.vorher|eur }}">{{ '↑ teurer' if f.betrag > f.vorher else '↓ günstiger' }} (vorher {{ f.vorher|eur }})</span>{% endif %}{% endif %}</td>
+      <td class="r">{{ f.pro_monat|eur }}</td>
+      <td style="white-space:nowrap">{{ lang_datum(f.naechste) }}</td>
+      <td class="r"><form method="post" action="{{ url_for('fix_ausblenden') }}"><input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="name" value="{{ f.name }}"><button class="sec" title="Das ist keine Fixkosten (z. B. Ausgleich an den Partner)">Keine Fixkosten</button></form></td>
+    </tr>{% endfor %}
+  </table>
+  <p class="muted" style="margin:10px 0 0;font-size:13px">Erkannt werden Zahlungen, die regelmäßig vom Girokonto abgehen (Stand der letzten Buchung: {{ lang_datum(ref.isoformat()) }}). Sparen und Umbuchungen zählen nicht dazu.</p>
+</div>
+
+{% if beendet %}
+<details class="card">
+  <summary style="cursor:pointer"><b>Nicht mehr aktiv</b> <span class="muted">({{ beendet|length }}) – früher regelmäßig, seit längerem keine Buchung mehr</span></summary>
+  <table class="fix" style="margin-top:10px">
+    {% for f in beendet %}<tr><td>{{ f.name }}<br><span class="muted" style="font-size:13px">{{ f.kat }}</span></td><td>{{ f.rhythmus }}</td><td class="r">{{ f.betrag|eur }}</td><td class="muted" style="white-space:nowrap">zuletzt {{ lang_datum(f.letzte) }}</td></tr>{% endfor %}
+  </table>
+</details>
+{% endif %}
+{% endif %}
+{% if ausgeblendet %}
+<details class="card" style="margin-top:16px">
+  <summary style="cursor:pointer"><b>Als „keine Fixkosten“ markiert</b> <span class="muted">({{ ausgeblendet|length }})</span></summary>
+  <table class="fix" style="margin-top:10px">
+    {% for a in ausgeblendet %}<tr><td>{{ a.name }}</td><td class="r"><form method="post" action="{{ url_for('fix_ausblenden') }}"><input type="hidden" name="key" value="{{ a.schluessel }}"><button class="sec" name="wieder" value="1">Wieder anzeigen</button></form></td></tr>{% endfor %}
+  </table>
+</details>
+{% endif %}
+{% endblock %}

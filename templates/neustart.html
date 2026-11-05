@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card"><h2>Update wird eingespielt …</h2>
+<p>Version {{ alt }} → {{ neu }}. Die App startet neu, das dauert ein paar Sekunden. Diese Seite lädt danach automatisch.</p></div>
+{% endblock %}
+{% block scripts %}<script>
+setTimeout(function w(){ fetch("{{ url_for('import_seite') }}", {cache:"no-store"}).then(r => { if (r.ok || r.status === 401) location.href = "{{ url_for('import_seite') }}"; else setTimeout(w, 1500); }).catch(() => setTimeout(w, 1500)); }, 4000);
+</script>{% endblock %}

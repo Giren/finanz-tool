@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+{% if leer %}
+  <h1>Auswertung</h1>
+  <div class="card"><p>Noch keine Buchungen. Lade unter <a href="{{ url_for('import_seite') }}">Import</a> deinen ersten DKB-Export (CSV) hoch.</p></div>
+{% else %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+  <h1 style="margin:0">Auswertung <span class="muted" style="font-weight:400">{{ cur.kurz }}{% if cur.offen %} · läuft{% endif %}</span></h1>
+  <form method="get" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    {% include "_zeit.html" %}
+    {% if vor %}<a class="btn" href="{{ url_for('analyse', m=vor) }}" title="Vormonat">←</a>{% endif %}
+    <select name="m" onchange="this.form.submit()">
+      {% for p in monate %}<option value="{{ p.start[:7] }}" {{ 'selected' if p.start==cur.start }}>{{ p.label }}</option>{% endfor %}
+    </select>
+    {% if nach %}<a class="btn" href="{{ url_for('analyse', m=nach) }}" title="Folgemonat">→</a>{% endif %}
+  </form>
+</div>
+
+{% include "_kontostaende.html" %}
+
+<div class="row">
+  <div class="card kpi"><div class="l">Einnahmen</div><div class="v pos">{{ d.einnahmen|eur }}</div></div>
+  <div class="card kpi"><div class="l">Ausgaben</div><div class="v neg">{{ d.ausgaben|eur }}</div></div>
+  <a class="card kpi cardlink" href="{{ url_for('buchungen', kategorie='Sparen', von=von, bis=bis, typ='giro') }}"><div class="l">Gespart</div><div class="v">{{ d.sparen|eur }}</div><div class="muted" style="font-size:13px">{{ '%.0f'|format(sparquote) }} % der Einnahmen · Buchungen ansehen →</div></a>
+  <div class="card kpi" title="Einnahmen − Ausgaben − Gespart = Veränderung des Girokontos"><div class="l">Veränderung Girokonto</div><div class="v {{ 'pos' if rest>=0 else 'neg' }}">{{ ('+' if rest > 0.005 else '') ~ (rest|eur) }}</div><div class="muted" style="font-size:13px">Einnahmen − Ausgaben − Gespart</div></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Geldfluss <span class="muted" style="font-weight:400;font-size:13px">· wohin das Geld in diesem Monat geflossen ist</span></h2>
+  <div id="sankey"></div>
+</div>
+
+<div class="row">
+  <div class="card"><h2>Ausgaben nach Kategorie</h2><div id="donut"></div></div>
+  <div class="card"><h2>Kategorien <span class="muted" style="font-weight:400;font-size:13px">· Klick zeigt die Buchungen</span></h2>
+    <table>
+      <tr><th>Kategorie</th><th class="r">Betrag</th><th class="r">Anteil</th></tr>
+      {% for k, v in kats %}<tr><td><a href="{{ url_for('buchungen', kategorie=k, von=von, bis=bis) }}">{{ k }}</a></td><td class="r">{{ v|eur }}</td>
+        <td class="r">{{ ('%.0f'|format(v / anteil_basis * 100) ~ ' %') if anteil_basis > 0 and v > 0 else '–' }}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">Keine Ausgaben in diesem Monat.</td></tr>{% endfor %}
+      <tr><td><b>Summe Ausgaben</b></td><td class="r"><b>{{ d.ausgaben|eur }}</b></td><td></td></tr>
+    </table>
+  </div>
+</div>
+
+{% include "_sparen.html" %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% if not leer %}
+<script>
+const D = {{ daten|tojson }};
+sankey(document.getElementById("sankey"), D.sankey);
+donut(document.getElementById("donut"), D.donut);
+</script>{% endif %}{% endblock %}

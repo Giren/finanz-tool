@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+{% if leer %}
+  <h1>Auswertung</h1>
+  <div class="card"><p>Noch keine Buchungen. Lade unter <a href="{{ url_for('import_seite') }}">Import</a> deinen ersten DKB-Export (CSV) hoch.</p></div>
+{% else %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+  <h1 style="margin:0">Auswertung <span class="muted" style="font-weight:400">{{ 'gesamter Zeitraum' if z == 'gesamt' else z }}</span></h1>
+  <form method="get" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <input type="hidden" name="modus" value="{{ modus }}">
+    {% include "_zeit.html" %}
+    <span class="seg">
+      <a href="{{ url_for('analyse', modus='gehalt', z=z) }}" class="{{ 'on' if modus=='gehalt' }}">Gehalt zu Gehalt</a>
+      <a href="{{ url_for('analyse', modus='monat', z=z) }}" class="{{ 'on' if modus=='monat' }}">Kalendermonat</a>
+    </span>
+    {% if z != 'gesamt' %}<select name="z" onchange="this.form.submit()" title="Jahr">
+      {% for j in jahre %}<option value="{{ j }}" {{ 'selected' if z==j }}>{{ j }}</option>{% endfor %}
+    </select>{% else %}<input type="hidden" name="z" value="gesamt">{% endif %}
+  </form>
+</div>
+<p class="muted" style="margin:0 0 14px">{{ lang_datum(von) }} – {{ lang_datum(bis) }} · {{ anzahl }} {{ 'Gehaltsperiode' if modus=='gehalt' and anzahl==1 else 'Gehaltsperioden' if modus=='gehalt' else 'Monat' if anzahl==1 else 'Monate' }}{% if modus=='gehalt' and z!='gesamt' %} (Perioden, die in {{ z }} beginnen){% endif %}</p>
+
+{% if hinweis_kein_gehalt %}<div class="warn">Es gibt noch keine Buchung mit der Kategorie „Gehalt“, deshalb zeige ich Kalendermonate. Ordne deinen Gehaltseingang unter <a href="{{ url_for('buchungen') }}">Buchungen</a> der Kategorie „Gehalt“ zu.</div>{% endif %}
+
+{% include "_kontostaende.html" %}
+
+<div class="row">
+  <div class="card kpi"><div class="l">Einnahmen</div><div class="v pos">{{ summe.einnahmen|eur }}</div>
+    <div class="muted" style="font-size:13px">Ø {{ schnitt.einnahmen|eur }} je Periode</div></div>
+  <div class="card kpi"><div class="l">Ausgaben</div><div class="v neg">{{ summe.ausgaben|eur }}</div>
+    <div class="muted" style="font-size:13px">Ø {{ schnitt.ausgaben|eur }} je Periode</div></div>
+  <a class="card kpi cardlink" href="{{ url_for('buchungen', kategorie='Sparen', von=von, bis=bis, typ='giro') }}" title="Zeigt alle Sparbuchungen im Zeitraum"><div class="l">Gespart</div><div class="v">{{ summe.sparen|eur }}</div>
+    <div class="muted" style="font-size:13px">{{ '%.0f'|format(sparquote) }} % der Einnahmen · Ø {{ schnitt.sparen|eur }} · Buchungen ansehen →</div></a>
+  <div class="card kpi" title="Einnahmen − Ausgaben − Gespart: um so viel ist der Kontostand in diesem Zeitraum gestiegen (+) oder gesunken (−). Das ist nicht der Kontostand selbst."><div class="l">Veränderung Girokonto</div><div class="v {{ 'pos' if rest>=0 else 'neg' }}">{{ ('+' if rest > 0.005 else '') ~ (rest|eur) }}</div>{% if stand %}<div class="muted" style="font-size:13px">Kontostand {{ stand[0]|eur }} → {{ stand[1]|eur }}</div>{% else %}<div class="muted" style="font-size:13px">Einnahmen − Ausgaben − Gespart</div>{% endif %}</div>
+</div>
+<p class="muted" style="margin:-6px 0 16px;font-size:13px">Durchschnitte über {{ n }} vollständige {{ 'Periode' if n==1 else 'Perioden' }} (die laufende und eine unvollständige erste Periode zählen nicht mit).</p>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Geldfluss <span class="muted" style="font-weight:400;font-size:13px">· Summe über den gewählten Zeitraum (Klick auf Ziele zeigt die Buchungen)</span></h2>
+  <div id="sankey"></div>
+</div>
+
+<div class="row">
+  <div class="card"><h2>Ausgaben nach Kategorie</h2><div id="donut"></div></div>
+  <div class="card"><h2>Einnahmen, Ausgaben, Sparen je Periode</h2><div id="verlauf"></div></div>
+</div>
+
+{% include "_sparen.html" %}
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Kategorien im Detail <span class="muted" style="font-weight:400;font-size:13px">· Klick auf eine Kategorie zeigt die Buchungen</span></h2>
+  <table>
+    <tr><th>Kategorie</th><th class="r">Summe</th><th class="r">Ø je Periode</th><th style="width:30%">Anteil an den Ausgaben</th></tr>
+    {% for f in zeilen %}<tr>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=von, bis=bis) }}">{{ f.name }}</a></td>
+      <td class="r">{{ f.summe|eur }}</td><td class="r">{{ f.schnitt|eur }}</td>
+      <td><div class="bar"><div style="width:{{ (f.summe / summe.ausgaben * 100) if summe.ausgaben > 0 and f.summe > 0 else 0 }}%"></div></div></td>
+    </tr>{% endfor %}
+    {% if weitere %}<tr class="sub"><td colspan="4">Weitere Kategorien</td></tr>
+    {% for f in weitere %}<tr>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=von, bis=bis) }}">{{ f.name }}</a></td>
+      <td class="r">{{ f.summe|eur }}</td><td class="r">{{ f.schnitt|eur }}</td>
+      <td><div class="bar"><div style="width:{{ (f.summe / summe.ausgaben * 100) if summe.ausgaben > 0 and f.summe > 0 else 0 }}%"></div></div></td>
+    </tr>{% endfor %}{% endif %}
+    <tr><td><b>Summe Ausgaben</b></td><td class="r"><b>{{ summe.ausgaben|eur }}</b></td><td class="r"><b>{{ schnitt.ausgaben|eur }}</b></td><td></td></tr>
+  </table>
+</div>
+
+<div class="card" style="margin-bottom:16px"><h2>Schwerpunkte je Periode</h2><div id="fokus"></div></div>
+
+<div class="card">
+  <h2>Größte Einzelausgaben <span class="muted" style="font-weight:400;font-size:13px">· ohne Sparen, gleiche Zahlungen zusammengefasst</span></h2>
+  <table>
+    <tr><th>Datum</th><th>Gegenpartei / Zweck</th><th>Kategorie</th><th class="r">Betrag</th></tr>
+    {% for b in gross %}<tr>
+      <td style="white-space:nowrap">{{ lang_datum(b.datum) }}{% if b.n > 1 %}<br><span class="muted" style="font-size:12px">{{ b.n }}× gleich, zuletzt</span>{% endif %}</td>
+      <td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td>
+      <td><a href="{{ url_for('buchungen', kategorie=b.kategorie, von=von, bis=bis) }}"><span class="tag">{{ b.kategorie }}</span></a></td>
+      <td class="r neg">{{ b.betrag|eur }}{% if b.n > 1 %}<br><span class="muted" style="font-size:12px">zusammen {{ (b.betrag * b.n)|eur }}</span>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="4" class="muted">Keine Ausgaben im Zeitraum.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% if not leer %}
+<script>
+const D = {{ daten|tojson }};
+sankey(document.getElementById("sankey"), D.sankey);
+donut(document.getElementById("donut"), D.donut);
+balken(document.getElementById("verlauf"), D.verlauf.labels, [
+  {name: "Einnahmen", werte: D.verlauf.einnahmen, farbe: "var(--pos)"},
+  {name: "Ausgaben", werte: D.verlauf.ausgaben, farbe: "var(--neg)"},
+  {name: "Gespart", werte: D.verlauf.sparen, farbe: "var(--c1)"}]);
+balken(document.getElementById("fokus"), D.fokus.labels,
+  D.fokus.serien.map((s, i) => ({name: s.name, werte: s.werte, farbe: `var(--c${i + 1})`})), 280, {summe: true});
+</script>{% endif %}{% endblock %}

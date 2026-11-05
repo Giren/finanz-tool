@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Spartöpfe</h1>
+
+<div class="row">
+  <div class="card kpi"><div class="l">In Töpfen</div><div class="v">{{ summe|eur }}</div></div>
+  {% for k in je_konto %}
+  <div class="card kpi"><div class="l">{{ k.name }}</div>
+    <div class="v">{{ k.saldo|eur if k.saldo is not none else '–' }}</div>
+    <div class="muted" style="font-size:13px">
+      {% if k.rest is not none %}{{ k.verteilt|eur }} verteilt · <span class="{{ 'neg' if k.rest < -0.005 else '' }}">{{ k.rest|eur }} nicht zugeordnet</span>{% else %}Kontostand fehlt (unter „Vermögen“ eintragen){% endif %}
+    </div></div>
+  {% endfor %}
+</div>
+
+{% if toepfe %}
+<div class="row">
+  {% for t in toepfe %}
+  <div class="card" style="min-width:300px;max-width:420px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+      <h2 style="margin:0">{{ t.name }}{% if t.notgroschen %} <span class="tag">Notgroschen</span>{% endif %}</h2>
+      <span class="tag">{{ t.konto_name }}</span>
+    </div>
+    <div class="kpi" style="margin:8px 0"><div class="v">{{ t.stand|eur }}</div>
+      {% if t.ziel %}<div class="muted" style="font-size:13px">Ziel {{ t.ziel|eur }} · {{ '%.0f'|format(t.prozent) }} % erreicht{% if t.ziel > t.stand %} · noch {{ (t.ziel - t.stand)|eur }}{% endif %}</div>{% endif %}</div>
+    {% if t.ziel %}<div class="bar"><div style="width:{{ t.prozent }}%;background:var(--pos)"></div></div>{% endif %}
+    <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Letzte Bewegungen</summary>
+      <table style="margin-top:6px">
+        {% for e in t.ereignisse[::-1][:8] %}<tr><td style="white-space:nowrap">{{ lang_datum(e[0]) }}</td><td class="muted" style="font-size:13px">{{ e[2][:40] }}</td>
+          <td class="r {{ 'pos' if e[1]>0 else 'neg' }}">{{ e[1]|eur }}</td></tr>
+        {% else %}<tr><td class="muted">Noch keine Bewegungen.</td></tr>{% endfor %}
+      </table>
+    </details>
+    <details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Einzahlung / Entnahme manuell</summary>
+      <form method="post" style="display:grid;gap:6px;margin-top:6px">
+        <input type="hidden" name="aktion" value="bewegung"><input type="hidden" name="id" value="{{ t.id }}">
+        <input type="date" name="datum" value="{{ heute }}" required>
+        <input name="betrag" placeholder="+250 einzahlen, -80 entnehmen" required>
+        <input name="notiz" placeholder="Notiz (optional)">
+        <button class="sec">Buchen</button>
+      </form>
+    </details>
+    <details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Bearbeiten</summary>
+      <form method="post" style="display:grid;gap:6px;margin-top:6px">
+        <input type="hidden" name="aktion" value="aendern"><input type="hidden" name="id" value="{{ t.id }}">
+        <input name="name" value="{{ t.name }}" required>
+        <select name="konto">{% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if k.id==t.konto_id }}>{{ k.name }}</option>{% endfor %}</select>
+        <input name="ziel" placeholder="Zielbetrag (optional)" value="{{ ('%.2f'|format(t.ziel)).replace('.', ',') if t.ziel else '' }}">
+        <input name="start" placeholder="Betrag im Topf" value="{{ ('%.2f'|format(t.start)).replace('.', ',') if t.start else '' }}">
+        <label><input type="checkbox" name="notgroschen" {{ 'checked' if t.notgroschen }}> zählt als Notgroschen</label>
+        <button class="sec">Speichern</button>
+      </form>
+      <form method="post" onsubmit="return confirm('Spartopf „{{ t.name }}“ löschen? Zugeordnete Buchungen bleiben erhalten.')" style="margin-top:6px">
+        <input type="hidden" name="aktion" value="loeschen"><input type="hidden" name="id" value="{{ t.id }}">
+        <button class="sec" style="color:var(--neg)">Löschen</button>
+      </form>
+    </details>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row">
+  <div class="card"><h2>Verteilung</h2><div id="t_verteilung"></div></div>
+  <div class="card" style="flex:2"><h2>Entwicklung</h2><div id="t_verlauf"></div></div>
+</div>
+{% endif %}
+
+<div class="card" style="max-width:520px">
+  <h2>Neuer Spartopf</h2>
+  <form method="post" style="display:grid;gap:8px">
+    <input type="hidden" name="aktion" value="anlegen">
+    <input name="name" placeholder="Name, z. B. Haus, Kleidung, Urlaub" required>
+    <label>Liegt auf Konto<br><select name="konto" style="width:100%">{% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if k.id==standard }}>{{ k.name }}</option>{% endfor %}</select></label>
+    <input name="ziel" placeholder="Zielbetrag (optional), z. B. 20.000">
+    <input name="start" placeholder="Betrag, der aktuell im Topf liegt">
+    <label><input type="checkbox" name="notgroschen"> zählt als Notgroschen</label>
+    <button>Spartopf anlegen</button>
+  </form>
+  <p class="muted" style="margin-bottom:0;font-size:13px">Die Töpfe verteilen nur den aktuellen Kontostand deines Tagesgeldkontos – Buchungen werden nicht zugeordnet. Trag den Betrag pro Topf ein; „nicht zugeordnet“ zeigt, was noch fehlt. Bei Ein- oder Auszahlungen später: „Einzahlung / Entnahme manuell“ oder den Betrag unter „Bearbeiten“ anpassen.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function topfEntfernen(id) {
+  const fd = new FormData(); fd.append("id", id); fd.append("fest", "1"); fd.append("topf", "");
+  const r = await fetch("{{ url_for('topf_setzen') }}", {method: "POST", body: fd});
+  if (r.ok) location.reload(); else alert("Entfernen fehlgeschlagen (Status " + r.status + ").");
+}
+</script>
+{% if toepfe %}<script>
+const T = {{ daten|tojson }};
+donut(document.getElementById("t_verteilung"), T.verteilung, "Töpfe");
+linien(document.getElementById("t_verlauf"), T.verlauf.map((t, i) => ({name: t.name, punkte: t.punkte, farbe: `var(--c${i % 10 + 1})`})));
+</script>{% endif %}
+{% endblock %}

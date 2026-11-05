@@ -1,0 +1,15 @@
+Installing as a Home Assistant add-on (HAOS)
+============================================
+1. Copy the entire "finanz" folder into the Home Assistant add-on folder:
+   Option A: Install the "Samba share" add-on, open the "addons" share on your network, and copy the "finanz" folder into it.
+   Option B: Use the "Advanced SSH & Web Terminal" add-on (protection mode off) and copy the folder to /addons/finanz with scp.
+2. In Home Assistant, go to Settings > Add-ons > Add-on Store > menu at the top right (three dots) > "Check for updates"
+   (reload the page if needed). "Finanzen lokal" appears under "Local add-ons".
+3. Install it (the first build takes a few minutes, especially on a Raspberry Pi), optionally set a password in the configuration,
+   start it, and turn on "Start on boot".
+4. Open http://<Home Assistant IP>:5055 in your browser and bookmark it on your phone.
+5. Data from a Mac: on the Mac, go to Import > "Datenbank herunterladen" (download database); here, go to Import > "Datenbank einspielen" (restore database).
+Backup: The data is stored in the add-on data folder and is included in every Home Assistant backup (backup target, for example, a NAS).
+Updating the app (from version 1.1.0): in the app, go to Import > "Programm-Version" (program version) and upload the file "finanz-update.zip".
+The app then restarts by itself; the database and rules stay unchanged. You no longer need to copy anything from a terminal.
+(Copying the "finanz" folder is only needed again if Dockerfile, run.sh, or config.yaml change.)

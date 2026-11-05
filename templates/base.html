@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finanzen lokal</title>
+<meta name="theme-color" content="#1f5ea8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanzen">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+<script>try{if(localStorage.getItem("werteMaske")==="1"){document.documentElement.classList.add("werte-aus");setTimeout(function(){document.documentElement.classList.add("werte-bereit")},1500)}}catch(e){}</script>
+</head>
+<body>
+{% if person or not personen_modus %}
+<nav>
+  <span class="logo">💶 Finanzen lokal</span>
+  <a href="{{ url_for('dashboard') }}" class="{{ 'on' if aktiv=='dash' }}">Übersicht</a>
+  <a href="{{ url_for('analyse') }}" class="{{ 'on' if aktiv=='analyse' }}">Auswertung</a>
+  <a href="{{ url_for('buchungen') }}" class="{{ 'on' if aktiv=='buch' }}">Buchungen</a>
+  <a href="{{ url_for('fixkosten') }}" class="nur-desktop {{ 'on' if aktiv=='fix' }}">Fixkosten</a>
+  {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="nur-desktop {{ 'on' if aktiv=='ausgleich' }}">Ausgleich</a>{% endif %}
+  <details class="menu">
+    <summary class="{{ 'on' if aktiv in ('verm','toepfe','bargeld','haus') }}">Vermögen <span class="pfeil">▾</span></summary>
+    <div class="menu-liste">
+      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">Vermögen</a>
+      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">Spartöpfe</a>
+      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">Bargeld</a>
+      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">Haus</a>{% endif %}
+    </div>
+  </details>
+  <details class="menu">
+    <summary class="{{ 'on' if aktiv in ('steuer','regeln','import','personen') }}">Mehr <span class="pfeil">▾</span></summary>
+    <div class="menu-liste">
+      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">Steuer</a>
+      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">Regeln</a>
+      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">Import</a>
+      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">Personen</a>{% endif %}
+    </div>
+  </details>
+  <details class="handy">
+    <summary>☰ Menü</summary>
+    <div class="handy-panel">
+      <a href="{{ url_for('fixkosten') }}" class="{{ 'on' if aktiv=='fix' }}">Fixkosten</a>
+      {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="{{ 'on' if aktiv=='ausgleich' }}">Ausgleich</a>{% endif %}
+      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">Vermögen</a>
+      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">Spartöpfe</a>
+      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">Bargeld</a>
+      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">Haus</a>{% endif %}
+      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">Steuer</a>
+      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">Regeln</a>
+      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">Import</a>
+      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">Personen</a>{% endif %}
+      <button type="button" class="sec" onclick="document.getElementById('maskBtn').click()">👁 Werte verbergen / zeigen</button>
+      {% if person %}<a href="{{ url_for('profil') }}">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">Abmelden</a>{% endif %}
+    </div>
+  </details>
+  <span class="nav-rechts">
+    <button type="button" id="maskBtn" class="maskbtn sec" title="Alle Beträge unscharf darstellen (z. B. zum Vorzeigen)">👁 Werte verbergen</button>
+    {% if person %}<span class="nav-user"><a href="{{ url_for('profil') }}" class="{{ 'on' if aktiv=='profil' }}" title="Mein Profil / Passwort ändern">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">Abmelden</a></span>{% endif %}
+  </span>
+</nav>
+{% endif %}
+<main>
+  {% with msgs = get_flashed_messages() %}{% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}{% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<script>
+document.addEventListener("click", function (e) {
+  document.querySelectorAll("nav details[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") document.querySelectorAll("nav details[open]").forEach(function (d) { d.removeAttribute("open"); });
+});
+</script>
+<script src="{{ url_for('static', filename='maske.js') }}?v={{ version }}"></script>
+<script src="{{ url_for('static', filename='charts.js') }}?v={{ version }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
