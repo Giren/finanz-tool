@@ -95,7 +95,7 @@
     <div><div class="l">{% if x.bank %}{{ _("Restschuld laut Bank") }} <span class="muted">({{ lang_datum(x.bank.datum) }})</span>{% else %}{{ _("Restschuld (rechnerisch)") }}{% endif %}</div><div class="v">{{ x.rest_heute|eur }}</div></div>
     <div><div class="l">{{ _("Bereits getilgt") }}</div><div class="v">{{ x.getilgt|eur }} <span class="muted" style="font-size:13px;font-weight:400">({{ '%.1f'|format(x.prozent)|replace('.', ',') }} %)</span></div></div>
     {% if x.ende %}<div><div class="l">{{ _("Voraussichtlich abbezahlt") }}</div><div class="v">{{ monat_label(x.ende) }}</div></div>{% endif %}
-    {% if x.rest_zb is not none %}<div><div class="l">{{ _("Restschuld Ende Zinsbindung") }}({{ monat_label(d.zinsbindung_bis[:7]) }})</div><div class="v">{{ x.rest_zb|eur }}</div></div>{% endif %}
+    {% if x.rest_zb is not none %}<div><div class="l">{{ _("Restschuld Ende Zinsbindung") }} ({{ monat_label(d.zinsbindung_bis[:7]) }})</div><div class="v">{{ x.rest_zb|eur }}</div></div>{% endif %}
   </div>
   {% if x.bank %}<p class="muted" style="margin:0 0 6px;font-size:13px">{{ _('Stand aus dem Import von „{n}“. Die Prognose unten rechnet von diesem Wert aus weiter.', n=x.konto.name) }}</p>{% endif %}
   <div class="prog"><div style="width:{{ [x.prozent, 100]|min }}%"></div></div>

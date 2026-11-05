@@ -51,7 +51,7 @@
 {% if positionen %}
 <div class="row">
   <div class="card" style="flex:2;min-width:340px">
-    <h2>{{ _("Depot-Positionen") }}({{ letzter[8:] }}.{{ letzter[5:7] }}.{{ letzter[:4] }})</h2>
+    <h2>{{ _("Depot-Positionen") }} ({{ letzter[8:] }}.{{ letzter[5:7] }}.{{ letzter[:4] }})</h2>
     <table>
       <tr><th>{{ _("Wertpapier") }}</th><th>{{ _("Klasse") }}</th><th class="r">{{ _("Stück") }}</th><th class="r">{{ _("Kurs") }}</th><th class="r">{{ _("Wert") }}</th><th class="r">{{ _("Gewinn") }}</th></tr>
       {% for p in positionen %}<tr>

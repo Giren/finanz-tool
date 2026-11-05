@@ -42,7 +42,7 @@
       <select onchange="setzen({{ b.id }}, this)">
         {% for k in kategorien|abc %}<option value="{{ k }}" {{ 'selected' if k==b.kategorie }}>{{ k|kat }}</option>{% endfor %}
       </select>
-      {% if b.via %}<div class="muted" style="font-size:12px;margin-top:3px" title="{{ _("Diese Buchung geht an bzw. kommt von einem eigenen Konto. Die Kategorie richtet sich nach der Einstellung dieses Kontos unter Import → Konten.") }}">{{ _("↳ lt. Konto-Einstellung") }}({{ b.via }})</div>{% endif %}
+      {% if b.via %}<div class="muted" style="font-size:12px;margin-top:3px" title="{{ _("Diese Buchung geht an bzw. kommt von einem eigenen Konto. Die Kategorie richtet sich nach der Einstellung dieses Kontos unter Import → Konten.") }}">{{ _("↳ lt. Konto-Einstellung") }} ({{ b.via }})</div>{% endif %}
     </td>
     <td><select class="steuersel" onchange="steuerSetzen({{ b.id }}, this)" title="{{ _("In die Steuer-Jahresliste aufnehmen") }}">
         <option value="">{{ _("Steuer:") }} –</option>

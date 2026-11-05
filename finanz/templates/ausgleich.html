@@ -82,7 +82,7 @@
     <input type="hidden" name="m" value="{{ m }}">
     <label>{{ _('Anteil {n} nur für diesen Monat:', n=erg.a_name) }} <input name="faktor" value="{{ '' if faktor_monat is none else '%g'|format(faktor_monat) }}" placeholder="{{ '%g'|format(conf.faktor) }}" inputmode="decimal" style="width:90px"> %</label>
     <button class="sec">{{ _("Übernehmen") }}</button>
-    <span class="muted" style="font-size:13px">{{ _("leer = Standard") }}({{ '%g'|format(conf.faktor) }} %)</span>
+    <span class="muted" style="font-size:13px">{{ _("leer = Standard") }} ({{ '%g'|format(conf.faktor) }} %)</span>
   </form>
   {% endif %}
 </div>
