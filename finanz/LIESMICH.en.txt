@@ -245,3 +245,6 @@ NEW IN VERSION 1.7.0
 - Bank profiles: Under Import > Bank profiles, you can create a profile for other banks without changing the program. Choose a sample file, check the columns in the preview, and save; a normal import then recognizes the file by itself. Different separators, date and number formats, separate columns for incoming and outgoing amounts, and S/H indicators are supported. Built-in banks (DKB, Volksbank, Sparkasse) take priority.
 - Profiles can be downloaded and restored as banken.json. They only contain column names and formats, no transactions.
 - English interface: The pre-created accounts (Girokonto, Tagesgeld, Depot, Bargeld) are now displayed translated.
+
+NEW IN VERSION 1.7.1
+- Fix: "Datenbank herunterladen" (download database) now also works with Python older than 3.11 (previously a server error).

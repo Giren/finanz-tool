@@ -238,3 +238,6 @@ NEU IN VERSION 1.7.0
 - Bankprofile: Unter Import > Bankprofile legst du für weitere Banken ein Profil an, ohne das Programm zu ändern. Beispieldatei wählen, Spalten in der Vorschau prüfen, speichern; danach erkennt der normale Import die Datei von selbst. Unterstützt werden verschiedene Trennzeichen, Datums- und Zahlenformate, getrennte Spalten für Ein- und Ausgang sowie S/H-Kennzeichen. Fest eingebaute Banken (DKB, Volksbank, Sparkasse) haben Vorrang.
 - Profile lassen sich als banken.json herunterladen und einspielen. Sie enthalten nur Spaltennamen und Formate, keine Umsätze.
 - Englische Oberfläche: Die vorangelegten Konten (Girokonto, Tagesgeld, Depot, Bargeld) werden jetzt übersetzt angezeigt.
+
+NEU IN VERSION 1.7.1
+- Fix: "Datenbank herunterladen" funktioniert jetzt auch mit Python älter als 3.11 (vorher Serverfehler).

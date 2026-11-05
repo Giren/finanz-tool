@@ -3368,13 +3368,21 @@ def favicon():
 @app.route("/sicherung")
 @admin_noetig
 def sicherung():
-    quelle = sqlite3.connect(DB_PATH)
-    ziel = sqlite3.connect(":memory:")
-    quelle.backup(ziel)
-    daten = ziel.serialize()
-    quelle.close()
-    ziel.close()
-    return Response(bytes(daten), mimetype="application/octet-stream",
+    # Über eine temporäre Datei statt serialize(), das es erst ab Python 3.11 gibt
+    import tempfile
+    fd, pfad = tempfile.mkstemp(suffix=".tmp", dir=os.path.dirname(DB_PATH))
+    os.close(fd)
+    try:
+        quelle = sqlite3.connect(DB_PATH)
+        ziel = sqlite3.connect(pfad)
+        quelle.backup(ziel)
+        quelle.close()
+        ziel.close()
+        with open(pfad, "rb") as f:
+            daten = f.read()
+    finally:
+        os.remove(pfad)
+    return Response(daten, mimetype="application/octet-stream",
                     headers={"Content-Disposition": f"attachment; filename=finanzen-{date.today().isoformat()}.db"})
 
 
