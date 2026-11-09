@@ -6,15 +6,20 @@ on:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # älteste und neueste unterstützte Version (1.7.1 war ein Fehler nur unter Python < 3.11)
-        python-version: ["3.9", "3.13"]
+        # älteste und neueste unterstützte Version (1.7.1 war ein Fehler nur unter Python < 3.11).
+        # Python 3.9 gibt es auf Ubuntu 26 nicht mehr, daher dort Ubuntu 24.04.
+        include:
+          - python-version: "3.9"
+            os: ubuntu-24.04
+          - python-version: "3.13"
+            os: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r finanz/requirements.txt
