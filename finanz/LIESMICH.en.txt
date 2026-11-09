@@ -251,3 +251,6 @@ NEW IN VERSION 1.7.1
 
 NEW IN VERSION 1.7.2
 - Fix: Updating by ZIP no longer shows an "Internal Server Error" when the app is already running from an earlier update. The update itself also worked before.
+
+NEW IN VERSION 1.7.3
+- The "Change in checking account" tile (overview and yearly analysis) now shows end balance − start balance whenever balances are known. If the transactions add up to a different amount, a note below shows the missing amount with a link to the gap check.

@@ -31,7 +31,7 @@
     <div class="muted" style="font-size:13px">Ø {{ schnitt.ausgaben|eur }} {{ _("je Periode") }}</div></div>
   <a class="card kpi cardlink" href="{{ url_for('buchungen', kategorie='Sparen', von=von, bis=bis, typ='giro') }}" title="{{ _("Zeigt alle Sparbuchungen im Zeitraum") }}"><div class="l">{{ _("Gespart") }}</div><div class="v">{{ summe.sparen|eur }}</div>
     <div class="muted" style="font-size:13px">{{ '%.0f'|format(sparquote) }} {{ _("% der Einnahmen · Ø") }} {{ schnitt.sparen|eur }} · {{ _("Buchungen ansehen →") }}</div></a>
-  <div class="card kpi" title="{{ _("Einnahmen − Ausgaben − Gespart: um so viel ist der Kontostand in diesem Zeitraum gestiegen (+) oder gesunken (−). Das ist nicht der Kontostand selbst.") }}"><div class="l">{{ _("Veränderung Girokonto") }}</div><div class="v {{ 'pos' if rest>=0 else 'neg' }}">{{ ('+' if rest > 0.005 else '') ~ (rest|eur) }}</div>{% if stand %}<div class="muted" style="font-size:13px">{{ _("Kontostand") }} {{ stand[0]|eur }} → {{ stand[1]|eur }}</div>{% else %}<div class="muted" style="font-size:13px">{{ _("Einnahmen − Ausgaben − Gespart") }}</div>{% endif %}</div>
+  {% include "_veraenderung.html" %}
 </div>
 <p class="muted" style="margin:-6px 0 16px;font-size:13px">{{ _('Durchschnitte über {n} vollständige Periode (die laufende und eine unvollständige erste Periode zählen nicht mit).', n=n) if n==1 else _('Durchschnitte über {n} vollständige Perioden (die laufende und eine unvollständige erste Periode zählen nicht mit).', n=n) }}</p>
 

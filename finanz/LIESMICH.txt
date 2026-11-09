@@ -244,3 +244,6 @@ NEU IN VERSION 1.7.1
 
 NEU IN VERSION 1.7.2
 - Fix: Das Update per ZIP zeigt keinen "Internal Server Error" mehr, wenn die App bereits aus einem früheren Update läuft. Das Update selbst hat auch vorher funktioniert.
+
+NEU IN VERSION 1.7.3
+- Die Kachel "Veränderung Girokonto" (Übersicht und Jahresanalyse) zeigt jetzt Endstand − Anfangsstand, sobald Kontostände bekannt sind. Ergeben die Buchungen einen anderen Betrag, steht darunter ein Hinweis mit dem fehlenden Betrag und ein Link zur Lücken-Prüfung.

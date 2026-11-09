@@ -33,7 +33,7 @@
     {% if d.gehalt and d.einnahmen - d.gehalt > 0.005 %}<div class="muted" style="font-size:13px">{{ _("davon Gehalt") }} {{ d.gehalt|eur }}</div>{% endif %}</div>
   <div class="card kpi"><div class="l">{{ _("Ausgaben") }}</div><div class="v neg">{{ d.ausgaben|eur }}</div></div>
   <a class="card kpi cardlink" href="{{ url_for('buchungen', kategorie='Sparen', von=cur.start, bis=cur.end, typ='giro') }}" title="{{ _("Zeigt alle Sparbuchungen dieser Periode") }}"><div class="l">{{ _("Gespart") }}</div><div class="v">{{ d.sparen|eur }}</div><div class="muted" style="font-size:13px">{{ '%.0f'|format(sparquote) }} {{ _("% der Einnahmen · Buchungen ansehen →") }}</div></a>
-  <div class="card kpi" title="{{ _("Einnahmen − Ausgaben − Gespart: um so viel ist der Kontostand in diesem Zeitraum gestiegen (+) oder gesunken (−). Das ist nicht der Kontostand selbst.") }}"><div class="l">{{ _("Veränderung Girokonto") }}</div><div class="v {{ 'pos' if rest>=0 else 'neg' }}">{{ ('+' if rest > 0.005 else '') ~ (rest|eur) }}</div>{% if stand %}<div class="muted" style="font-size:13px">{{ _("Kontostand") }} {{ stand[0]|eur }} → {{ stand[1]|eur }}</div>{% else %}<div class="muted" style="font-size:13px">{{ _("Einnahmen − Ausgaben − Gespart") }}</div>{% endif %}</div>
+  {% include "_veraenderung.html" %}
 </div>
 
 
