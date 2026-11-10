@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% macro artwahl(gewaehlt) %}<select name="art">{% for a in arten %}<option value="{{ a }}" {{ 'selected' if a==gewaehlt }}>{{ a|kat }}</option>{% endfor %}</select>{% endmacro %}
-{% macro buchung(r, betrag) %}
-      <td style="white-space:nowrap">{{ lang_datum(r.datum) }}</td>
+{% macro buchung(r, betrag, waehlbar=True) %}
+      <td style="white-space:nowrap">{% if waehlbar %}<label class="chk" style="display:inline-flex;font-size:inherit"><input type="checkbox" class="zsel" value="{{ r.id }}"> {{ lang_datum(r.datum) }}</label>{% else %}{{ lang_datum(r.datum) }}{% endif %}</td>
       <td>{{ r.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ r.zweck }}</span>{{ caller() if caller }}</td>
       <td class="r" style="white-space:nowrap">{{ betrag|eur }}</td>
 {% endmacro %}
@@ -19,13 +19,21 @@
   <p class="muted" style="margin:8px 0 0;font-size:13px">{{ _("Vorschläge nach Stichworten, keine Steuerberatung. Beträge und Grenzen: Stand 2026.") }}{% if gehalt %} {{ _('Gehaltseingänge {j} insgesamt {b} (maßgeblich ist die Lohnsteuerbescheinigung).', j=jahr, b=gehalt|eur) }}{% endif %}</p>
 </div>
 
+<div id="sammel" class="sammelleiste" hidden>
+  <b><span id="s_n">0</span> {{ _("ausgewählt") }}</b>
+  <select id="s_art" title="{{ _("Art für alle ausgewählten Buchungen") }}"><option value="">{{ _("Art wie angezeigt") }}</option>{% for a in arten %}<option value="{{ a }}">{{ a|kat }}</option>{% endfor %}</select>
+  <button type="button" onclick="sammel('ja')">{{ _("✓ Übernehmen") }}</button>
+  <button type="button" class="sec" onclick="sammel('nein')">{{ _("✗ Nicht relevant") }}</button>
+  <button type="button" class="sec" onclick="auswahlLeeren()">{{ _("Auswahl aufheben") }}</button>
+</div>
+
 {% if vorschlaege %}
 <div class="card" style="margin-bottom:16px">
   <h2 style="margin-top:0">{{ _("Vorschläge prüfen") }} <span class="muted" style="font-weight:400">· {{ n_vorschlaege }}</span></h2>
-  {% for g in vorschlaege %}
-  <h3 style="margin:16px 0 4px">{{ g.art|kat }}</h3>
+  {% for g in vorschlaege %}<div data-gruppe>
+  <h3 style="margin:16px 0 4px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">{{ g.art|kat }} <label class="chk" style="font-weight:400"><input type="checkbox" onchange="gruppeWaehlen(this)"> {{ _("alle") }}</label></h3>
   {% set sichere = g.rows|selectattr("sicherheit", "equalto", "sicher")|list %}
-  {% if sichere|length > 1 %}<form method="post" action="{{ url_for('steuer_setzen') }}" style="margin:0 0 6px">
+  {% if sichere|length > 1 %}<form method="post" action="{{ url_for('steuer_setzen') }}" class="sform" style="margin:0 0 6px">
     {% for r in sichere %}<input type="hidden" name="id" value="{{ r.id }}">{% endfor %}
     <input type="hidden" name="art" value="{{ g.art }}"><button class="sec" name="aktion" value="ja">{{ _("Alle {n} sicheren übernehmen", n=sichere|length) }}</button></form>{% endif %}
   <table class="steuer">
@@ -41,13 +49,13 @@
       </td>
     </tr>{% endfor %}
   </table>
-  {% endfor %}
+  </div>{% endfor %}
 </div>
 {% endif %}
 
 {% for g in gruppen %}
-<div class="card" style="margin-bottom:16px">
-  <h2 style="margin-top:0">{{ g.art|kat }} <span class="muted" style="font-weight:400">· {{ g.summe|eur }}</span></h2>
+<div class="card" style="margin-bottom:16px" data-gruppe>
+  <h2 style="margin-top:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span>{{ g.art|kat }} <span class="muted" style="font-weight:400">· {{ g.summe|eur }}</span></span> <label class="chk" style="font-weight:400;font-size:14px"><input type="checkbox" onchange="gruppeWaehlen(this)"> {{ _("alle") }}</label></h2>
   {% if g.info %}<p class="steuerinfo">{% if g.info.formular %}<b>{{ _(g.info.formular) }}.</b> {% endif %}{{ _(g.info.text) }}</p>{% endif %}
   {% if g.einschaetzung %}<p class="steuerinfo"><b>→ {{ g.einschaetzung }}</b></p>{% endif %}
   {% if g.art == 'Krankheitskosten' %}<form method="post" action="{{ url_for('steuer_einkuenfte') }}" class="filter" style="margin:0 0 10px">
@@ -58,11 +66,10 @@
     {% for r in g.rows %}<tr>
       {% call buchung(r, steuer_betrag(r)) %}{% if r.auto %}<br><span class="tag" style="font-size:12px" title="{{ _("Bei dieser Gegenpartei hast du das schon einmal so entschieden.") }}">{{ _("automatisch") }}</span>{% endif %}{% if g.art == 'Spenden' and steuer_betrag(r) > 300 %}<br><span class="tag pruefen" style="font-size:12px">{{ _("Zuwendungsbestätigung nötig") }}</span>{% endif %}{% endcall %}
       <td>
-        <form method="post" action="{{ url_for('steuer_setzen') }}" class="sform">
+        <form method="post" action="{{ url_for('steuer_setzen') }}" class="sform" data-sofort>
           <input type="hidden" name="id" value="{{ r.id }}">
-          {{ artwahl(r.art) }}
-          <input name="notiz" value="{{ r.steuer_notiz or '' }}" placeholder="{{ _("Notiz") }}">
-          <button class="sec" name="aktion" value="ja">{{ _("Speichern") }}</button>
+          <select name="art" onchange="sofort(this)" title="{{ _("Änderung wird sofort gespeichert") }}">{% for a in arten %}<option value="{{ a }}" {{ 'selected' if a==r.art }}>{{ a|kat }}</option>{% endfor %}</select>
+          <input name="notiz" value="{{ r.steuer_notiz or '' }}" placeholder="{{ _("Notiz") }}" onchange="sofort(this)" title="{{ _("Änderung wird sofort gespeichert") }}">
           <button class="sec" name="aktion" value="nein" title="{{ _("Nicht relevant") }}">✗</button>
         </form>
       </td>
@@ -73,17 +80,17 @@
 <div class="card" style="margin-bottom:16px"><p class="muted" style="margin:0">{{ _('Für {j} ist noch nichts übernommen.', j=jahr) }}</p></div>
 {% endfor %}
 
-<div class="card" style="margin-bottom:16px">
+<div class="card" style="margin-bottom:16px" id="suche">
   <h2 style="margin-top:0">{{ _("Weitere Buchung hinzufügen") }}</h2>
   <p class="muted" style="margin-top:0;font-size:13px">{{ _("Etwas nicht erkannt? Suche die Buchung und ordne sie selbst einer Art zu.") }}</p>
-  <form method="get" class="filter" style="margin:0 0 10px">
+  <form method="get" action="{{ url_for('steuer') }}#suche" class="filter" style="margin:0 0 10px">
     <input type="hidden" name="jahr" value="{{ jahr }}">
     <input name="q" value="{{ q }}" placeholder="{{ _("Gegenpartei oder Verwendungszweck") }}">
     <button>{{ _("Suchen") }}</button>
   </form>
   {% if q %}<table class="steuer">
     {% for r in treffer %}<tr>
-      {% call buchung(r, r.betrag) %}{% endcall %}
+      {% call buchung(r, r.betrag, False) %}{% endcall %}
       <td>
         <form method="post" action="{{ url_for('steuer_setzen') }}" class="sform">
           <input type="hidden" name="id" value="{{ r.id }}">
@@ -100,7 +107,7 @@
   <summary style="cursor:pointer"><b>{{ _("Nicht relevant") }}</b> <span class="muted">({{ abgelehnt|length }})</span></summary>
   <table class="steuer" style="margin-top:8px">
     {% for r in abgelehnt %}<tr>
-      {% call buchung(r, r.betrag) %}{% if r.auto %}<br><span class="tag" style="font-size:12px">{{ _("automatisch") }}</span>{% endif %}{% endcall %}
+      {% call buchung(r, r.betrag, False) %}{% if r.auto %}<br><span class="tag" style="font-size:12px">{{ _("automatisch") }}</span>{% endif %}{% endcall %}
       <td>
         <form method="post" action="{{ url_for('steuer_setzen') }}" class="sform">
           <input type="hidden" name="id" value="{{ r.id }}">
@@ -119,4 +126,68 @@
   <p class="muted" style="margin-top:0;font-size:13px">{{ _("Daran denken, das gehört auch in die Steuererklärung:") }}</p>
   <ul style="margin:0;padding-left:20px">{% for c in checkliste %}<li>{{ _(c) }}</li>{% endfor %}</ul>
 </div>
+<script>
+// Alles im Hintergrund speichern, damit die Seite nicht nach oben springt.
+const STEUER_URL = "{{ url_for('steuer_setzen') }}";
+async function senden(fd) {
+  const r = await fetch(STEUER_URL, {method: "POST", body: fd, headers: {"X-Requested-With": "fetch"}});
+  if (!r.ok) alert({{ _("Speichern hat nicht geklappt. Bitte die Seite neu laden.")|tojson }});
+  return r.ok;
+}
+function neuLaden() {
+  try { sessionStorage.setItem("steuerScroll", String(window.scrollY)); } catch (e) {}
+  location.reload();
+}
+try {
+  const y = sessionStorage.getItem("steuerScroll");
+  if (y !== null) { sessionStorage.removeItem("steuerScroll"); window.scrollTo(0, Number(y)); }
+} catch (e) {}
+document.addEventListener("submit", async (e) => {
+  const f = e.target;
+  if (!f.classList.contains("sform")) return;
+  e.preventDefault();
+  const fd = new FormData(f);
+  if (e.submitter && e.submitter.name) fd.set(e.submitter.name, e.submitter.value);
+  if (await senden(fd)) neuLaden();
+});
+// Bestätigte Buchungen: Art und Notiz sofort speichern; Enter in der Notiz speichert nur (lehnt nicht ab)
+async function sofort(el) {
+  const fd = new FormData(el.form); fd.set("aktion", "ja");
+  const ok = await senden(fd);
+  el.style.outline = ok ? "2px solid var(--pos)" : "2px solid var(--neg)";
+  if (ok && el.name === "art") neuLaden();   // Art geändert: Buchung wandert in eine andere Gruppe
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.name === "notiz" && e.target.form && e.target.form.hasAttribute("data-sofort")) {
+    e.preventDefault(); e.target.blur();
+  }
+});
+// Mehrfachauswahl
+function auswahl() { return [...document.querySelectorAll(".zsel:checked")]; }
+function leiste() {
+  const n = auswahl().length;
+  document.getElementById("sammel").hidden = !n;
+  document.getElementById("s_n").textContent = n;
+}
+document.addEventListener("change", (e) => { if (e.target.classList.contains("zsel")) leiste(); });
+function gruppeWaehlen(cb) {
+  cb.closest("[data-gruppe]").querySelectorAll(".zsel").forEach((x) => { x.checked = cb.checked; });
+  leiste();
+}
+function auswahlLeeren() {
+  document.querySelectorAll(".zsel:checked, [data-gruppe] h2 input, [data-gruppe] h3 input").forEach((x) => { x.checked = false; });
+  leiste();
+}
+async function sammel(aktion) {
+  const fd = new FormData(); fd.set("aktion", aktion);
+  const art = document.getElementById("s_art").value;
+  if (art) fd.set("art", art);
+  auswahl().forEach((x) => {
+    fd.append("id", x.value);
+    const sel = x.closest("tr").querySelector("select[name=art]");
+    if (sel) fd.set("art_" + x.value, sel.value);
+  });
+  if (await senden(fd)) neuLaden();
+}
+</script>
 {% endblock %}

@@ -291,6 +291,29 @@ class SteuerCheck(Basis):
         self.text("/steuer?jahr=2025&q=zahnarzt")
         self.text("/steuer?jahr=2025", "en")
 
+    def test_mehrfachauswahl_mit_eigener_art_je_buchung(self):
+        self.buchung("2025-03-01", -50.0, "Sonstiges", gp="UNICEF")
+        self.buchung("2025-03-02", -80.0, "Gesundheit", gp="Zahnarzt Weiß")
+        self.buchung("2025-03-03", -10.0, "Sonstiges", gp="Kiosk")
+        u, z, k = self.id_von("UNICEF"), self.id_von("Zahnarzt Weiß"), self.id_von("Kiosk")
+        r = self.client.post("/steuer/setzen", headers={"X-Requested-With": "fetch"},
+                             data={"aktion": "ja", "id": [str(u), str(z)], f"art_{u}": "Spenden", f"art_{z}": "Krankheitskosten"})
+        self.assertEqual(r.get_json(), {"ok": True})
+        self.assertEqual(sorted((x["gegenpartei"], x["art"]) for x in self.auswertung()["bestaetigt"]),
+                         [("UNICEF", "Spenden"), ("Zahnarzt Weiß", "Krankheitskosten")])
+        r = self.client.post("/steuer/setzen", data={"aktion": "ja", "id": [str(k)], f"art_{k}": "Quatsch"})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/steuer/setzen", data={"aktion": "nein", "id": [str(u), str(z)]})
+        self.assertEqual(self.auswertung()["bestaetigt"], [])
+
+    def test_bestaetigte_ohne_speichern_knopf(self):
+        self.buchung("2025-03-01", -50.0, "Sonstiges", gp="UNICEF")
+        self.setzen(self.id_von("UNICEF"), "ja", "Spenden")
+        html = self.client.get("/steuer?jahr=2025").get_data(as_text=True)
+        self.assertNotIn(">Speichern<", html)
+        self.assertIn("data-sofort", html)
+        self.assertIn('class="zsel"', html)
+
     def test_zumutbare_belastung(self):
         self.assertEqual(A.zumutbare_belastung(10000), 400.0)
         self.assertEqual(A.zumutbare_belastung(80000), 4135.3)

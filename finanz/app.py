@@ -2344,18 +2344,19 @@ def steuer_jahre():
 
 @app.route("/steuer/setzen", methods=["POST"])
 def steuer_setzen():
-    """aktion: ja (mit Art und optional Notiz) | nein | offen (Entscheidung zurücknehmen). Mehrere ids möglich."""
+    """aktion: ja (mit Art und optional Notiz) | nein | offen (Entscheidung zurücknehmen). Mehrere ids möglich;
+    bei 'ja' gilt 'art' für alle, ohne 'art' die Art je Buchung aus 'art_<id>' (Mehrfachauswahl mit unterschiedlichen Vorschlägen)."""
     ids = [int(i) for i in request.form.getlist("id") if i.isdigit()]
     aktion = request.form.get("aktion", "ja")
-    art = request.form.get("art", "")
-    if not ids or aktion not in ("ja", "nein", "offen") or (aktion == "ja" and art not in STEUER_ARTEN):
+    arten = {bid: request.form.get("art") or request.form.get(f"art_{bid}", "") for bid in ids}
+    if not ids or aktion not in ("ja", "nein", "offen") or (aktion == "ja" and any(a not in STEUER_ARTEN for a in arten.values())):
         abort(400)
     erlaubt = ",".join(map(str, kids())) or "-1"
     notiz = request.form.get("notiz")
     n = 0
     for bid in ids:
         if aktion == "ja":
-            sql, par = "steuer=?, steuer_status='ja'", [art]
+            sql, par = "steuer=?, steuer_status='ja'", [arten[bid]]
             if notiz is not None:
                 sql += ", steuer_notiz=?"
                 par.append(notiz.strip()[:200] or None)

@@ -256,3 +256,8 @@ NEU IN VERSION 1.8.0
 - Pro Steuer-Art: was zählt, in welche Anlage es gehört und ob es sich lohnt (Pauschbeträge, Höchstbeträge,
   zumutbare Belastung bei Krankheitskosten). Dazu eine Checkliste für Dinge, die nicht in den Buchungen stehen.
 - Das Steuer-Feld in Buchungen und Regeln entfällt. Bisher markierte Buchungen gelten als übernommen.
+
+NEU IN VERSION 1.8.1
+- Steuer-Check: Klicks speichern im Hintergrund, die Seite springt nicht mehr nach oben.
+- Übernommene Buchungen: Art und Notiz werden sofort gespeichert, der Knopf "Speichern" entfällt.
+- Mehrfachauswahl: Haken pro Buchung und "alle" pro Gruppe, dann mehrere auf einmal übernehmen oder als nicht relevant markieren.

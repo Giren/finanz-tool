@@ -263,3 +263,8 @@ NEW IN VERSION 1.8.0
 - For each tax type: what counts, which form it belongs to, and whether it pays off (lump sums, maximum amounts,
   reasonable burden for medical costs). Plus a checklist of things that are not in the transactions.
 - The tax field in transactions and rules is gone. Previously marked transactions count as accepted.
+
+NEW IN VERSION 1.8.1
+- Tax check: Clicks save in the background, the page no longer jumps back to the top.
+- Accepted transactions: Type and note are saved immediately, the "Save" button is gone.
+- Multiple selection: Tick transactions or "all" per group, then accept several at once or mark them as not relevant.
