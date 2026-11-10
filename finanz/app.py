@@ -485,6 +485,10 @@ def init_db():
     if "steuer_manuell" not in spalten("buchungen"):
         c.execute("ALTER TABLE buchungen ADD COLUMN steuer_manuell INTEGER NOT NULL DEFAULT 0")
         c.execute("UPDATE buchungen SET steuer_manuell=1 WHERE steuer IS NOT NULL AND steuer != ''")   # bisher von Hand gesetzt
+    if "steuer_status" not in spalten("buchungen"):
+        # Version 1.8: Steuer-Check. Bisher markierte Buchungen (von Hand oder per Regel) gelten als bestätigt.
+        c.execute("ALTER TABLE buchungen ADD COLUMN steuer_status TEXT")
+        c.execute("UPDATE buchungen SET steuer_status='ja' WHERE steuer IS NOT NULL AND steuer != ''")
     if "iban" not in spalten("konten"):
         c.execute("ALTER TABLE konten ADD COLUMN iban TEXT")
     if "ziel_modus" not in spalten("konten"):
@@ -641,23 +645,13 @@ def lade_regeln():
     return sorted([(r["stichwort"], r["kategorie"], r["feld"], r["topf_id"], r["steuer"]) for r in rows], key=lambda x: (EXAKT not in x[0], -len(x[0])))
 
 
-def steuer_aus_regeln(gegenpartei, zweck, regeln):
-    """Steuer-Art der spezifischsten passenden Regel, die eine Steuer-Art setzt (sonst None)."""
-    gp, zw = (gegenpartei or "").lower(), (zweck or "").lower()
-    alle = f"{gp} {zw}"
-    for stich, _k, feld, _t, st in regeln:
-        if st and regel_passt(stich, feld, gp, zw):
-            return st
-    return None
-
-
 def neu_zuordnen():
     """Wendet alle Regeln an. Manuell gesetzte Kategorien und Töpfe bleiben unverändert."""
     regeln = lade_regeln()
     ziele = iban_ziele()
     haus_ids = {r[0] for r in db().execute("SELECT id FROM konten WHERE haus=1")}   # Haus-Konten haben keine Spartöpfe
     n = 0
-    for b in db().execute("SELECT id, konto_id, iban, gegenpartei, zweck, betrag, kategorie, manuell, topf_id, topf_manuell, steuer, steuer_manuell FROM buchungen"):
+    for b in db().execute("SELECT id, konto_id, iban, gegenpartei, zweck, betrag, kategorie, manuell, topf_id, topf_manuell FROM buchungen"):
         k, t = kategorisiere(b["gegenpartei"], b["zweck"], b["betrag"], regeln, b["iban"], b["konto_id"], ziele)
         if k == "Unkategorisiert" and b["betrag"] > 0:
             k = "Einnahmen"
@@ -673,11 +667,6 @@ def neu_zuordnen():
         if kat != b["kategorie"] or topf != b["topf_id"]:
             db().execute("UPDATE buchungen SET kategorie=?, topf_id=? WHERE id=?", (kat, topf, b["id"]))
             n += 1
-        if not b["steuer_manuell"]:
-            st = steuer_aus_regeln(b["gegenpartei"], b["zweck"], regeln)
-            if st != b["steuer"]:
-                db().execute("UPDATE buchungen SET steuer=? WHERE id=?", (st, b["id"]))
-                n += 1
     db().commit()
     return n
 
@@ -1151,9 +1140,8 @@ def import_csv(inhalt: str, konto_id: int, dateiname: str = ""):
             kat = "Einnahmen"
         try:
             db().execute(
-                "INSERT INTO buchungen(konto_id, datum, gegenpartei, zweck, betrag, hash, kategorie, topf_id, iban, import_id, steuer) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (konto_id, datum, gp, zweck, betrag, h, kat, topf if kat == "Sparen" else None, iban or None, imp,
-                 steuer_aus_regeln(gp, zweck, regeln)))
+                "INSERT INTO buchungen(konto_id, datum, gegenpartei, zweck, betrag, hash, kategorie, topf_id, iban, import_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (konto_id, datum, gp, zweck, betrag, h, kat, topf if kat == "Sparen" else None, iban or None, imp))
             neu += 1
             if kat in MODUS_KAT.values() and iban and iban in ziele:
                 umb += 1
@@ -1741,7 +1729,6 @@ def buchungen():
     topf = request.args.get("topf", "")
     von, bis = request.args.get("von", ""), request.args.get("bis", "")
     q = request.args.get("q", "").strip()
-    nur_steuer = request.args.get("steuer") == "1"
     # Haus-Konten (Baukonto, Darlehen) stehen nur auf der Haus-Seite, nicht in der normalen Buchungsliste
     zeige_haus = request.args.get("haus") == "1" and haus_zugriff()
     hausfilter = "" if zeige_haus else " AND k.haus=0 AND k.typ!='darlehen'"
@@ -1768,8 +1755,6 @@ def buchungen():
     elif topf.isdigit():
         sql += " AND b.topf_id=?"
         par.append(int(topf))
-    if nur_steuer:
-        sql += " AND b.steuer IS NOT NULL AND b.steuer != ''"
     if q:
         sql += " AND (lower(b.gegenpartei) LIKE ? OR lower(b.zweck) LIKE ?)"
         par += [f"%{q.lower()}%"] * 2
@@ -1787,7 +1772,7 @@ def buchungen():
     return render_template("buchungen.html", rows=rows, aktiv="buch", kategorien=ALLE_KATEGORIEN,
                            monate=alle_monate, monat=monat, kat=kat, q=q, monat_label=monat_label,
                            konten=konten, konto=konto, typ=typ, topf=topf, toepfe=[], zeige_haus=zeige_haus,
-                           von=von, bis=bis, lang_datum=lang_datum, steuer_arten=STEUER_ARTEN, nur_steuer=nur_steuer)
+                           von=von, bis=bis, lang_datum=lang_datum)
 
 
 @app.route("/kategorie", methods=["POST"])
@@ -1815,9 +1800,9 @@ def buchung_teilen_ausfuehren(b, teile):
     for n, (bt, k) in enumerate(teile[1:], 2):
         h = hashlib.sha256(f"{b['hash']}|teil{n}".encode()).hexdigest()
         db().execute("""INSERT INTO buchungen(konto_id, datum, gegenpartei, zweck, betrag, hash, kategorie, manuell, iban, import_id,
-            steuer, steuer_notiz, teil_von) VALUES (?,?,?,?,?,?,?,1,?,?,?,?,?)""",
+            steuer, steuer_notiz, steuer_status, teil_von) VALUES (?,?,?,?,?,?,?,1,?,?,?,?,?,?)""",
                      (b["konto_id"], b["datum"], b["gegenpartei"], b["zweck"], vz * bt, h, k, b["iban"], b["import_id"],
-                      b["steuer"], b["steuer_notiz"], b["id"]))
+                      b["steuer"], b["steuer_notiz"], b["steuer_status"], b["id"]))
 
 
 @app.route("/buchung/<int:bid>/teilen", methods=["POST"])
@@ -1861,13 +1846,6 @@ def buchungen_mehrfach():
         for b in zeilen:
             db().execute("UPDATE buchungen SET kategorie=?, manuell=1 WHERE id=?", (kat, b["id"]))
         flash(tr("{n} Buchung(en) auf „{k}“ gesetzt.", n=len(zeilen), k=tr(kat)))
-    elif aktion == "steuer":
-        art = request.form.get("art", "")
-        if art and art not in STEUER_ARTEN:
-            abort(400)
-        for b in zeilen:
-            db().execute("UPDATE buchungen SET steuer=?, steuer_manuell=1 WHERE id=?", (art or None, b["id"]))
-        flash(tr("Steuer-Art bei {n} Buchung(en) gesetzt.", n=len(zeilen)) if art else tr("Steuer-Art bei {n} Buchung(en) entfernt.", n=len(zeilen)))
     elif aktion == "teilen":
         roh = request.form.getlist("betrag")
         kats = request.form.getlist("kategorie")
@@ -1916,7 +1894,7 @@ def regel_treffer(stich, feld):
         FROM buchungen b WHERE {wo} AND {kin('b.konto_id')}""", par).fetchone()
 
 
-def manuelle_freigeben(stich, feld, mit_steuer):
+def manuelle_freigeben(stich, feld):
     """Gibt von Hand gesetzte Kategorien/Töpfe der zur Regel passenden Buchungen frei (aufgeteilte Buchungen bleiben unberührt),
     damit die Regel sie beim anschließenden Neu-Zuordnen überschreibt. Buchungen an ein eigenes Konto (IBAN) bleiben außen vor:
     dort entscheidet die Kontoeinstellung, die Regel könnte nichts ändern – die Handeinstellung ginge nur verloren."""
@@ -1928,7 +1906,7 @@ def manuelle_freigeben(stich, feld, mit_steuer):
         z = ziele.get(iban_norm(b["iban"])) if b["iban"] else None
         if z and z[0] != b["konto_id"]:
             continue
-        db().execute(f"UPDATE buchungen SET manuell=0, topf_manuell=0{', steuer_manuell=0' if mit_steuer else ''} WHERE id=?", (b["id"],))
+        db().execute("UPDATE buchungen SET manuell=0, topf_manuell=0 WHERE id=?", (b["id"],))
 
 
 @app.route("/regel/vorschau")
@@ -1953,11 +1931,9 @@ def regel_neu():
         return jsonify(ok=False), 400
     topf = request.form.get("topf", "")
     topf = int(topf) if topf.isdigit() and kat == "Sparen" and int(topf) in [t["id"] for t in topf_optionen()] else None
-    steuer = request.form.get("steuer", "")
-    db().execute("INSERT OR REPLACE INTO regeln(stichwort, kategorie, feld, topf_id, steuer) VALUES (?,?,?,?,?)",
-                 (st, kat, feld, topf, steuer if steuer in STEUER_ARTEN else None))
+    db().execute("INSERT OR REPLACE INTO regeln(stichwort, kategorie, feld, topf_id) VALUES (?,?,?,?)", (st, kat, feld, topf))
     if request.form.get("ueberschreiben"):
-        manuelle_freigeben(st, feld, steuer in STEUER_ARTEN)
+        manuelle_freigeben(st, feld)
     db().commit()
     return jsonify(ok=True, angepasst=neu_zuordnen())
 
@@ -2171,30 +2147,223 @@ def fix_ausblenden():
     return redirect(url_for("fixkosten"))
 
 
-# Steuer-Jahresliste -------------------------------------------------------------
+# Steuer-Check ---------------------------------------------------------------------
+# Das Tool schlägt steuerlich relevante Buchungen anhand eingebauter Stichworte vor (ohne Internet, ohne KI);
+# bestätigt oder abgelehnt wird auf der Steuer-Seite. buchungen.steuer_status: 'ja' (steuer = Art) | 'nein' | NULL (offen).
+# Entscheidungen gelten künftig für dieselbe Gegenpartei (außer bei Händlern wie Amazon, dort wird jedes Mal gefragt).
 STEUER_ARTEN = ["Werbungskosten / Arbeitsmittel", "Spenden", "Handwerkerleistungen", "Haushaltsnahe Dienstleistungen",
-                "Krankheitskosten", "Versicherungsbeiträge", "Kinderbetreuung / Schule", "Sonstiges"]
+                "Krankheitskosten", "Versicherungsbeiträge", "Kapitalerträge", "Kinderbetreuung / Schule", "Sonstiges"]
+
+# (Steuer-Art, Muster, Sicherheit, Erklärung). Sicherheit: "sicher" = fast immer relevant, "prüfen" = kommt darauf an.
+# Reihenfolge zählt: der erste Treffer gewinnt. Muster werden auf "Gegenpartei Verwendungszweck" (klein) angewendet.
+STEUER_WISSEN = [
+    ("Sonstiges", r"kirchgeld|kirchensteuer", "sicher", "Kirchgeld/Kirchensteuer: Sonderausgabe"),
+    ("Spenden", r"\bspende|zuwendungsbest|unicef|caritas|diakonie|misereor|brot für die welt|ärzte ohne grenzen|aerzte ohne grenzen"
+                r"|sos[- ]kinderd|greenpeace|\bwwf\b|\bnabu\b|amnesty|rotes kreuz|\bdrk\b|malteser|johanniter|welthungerhilfe"
+                r"|save the children|plan international|wikimedia|\bdlrg\b|tierschutz|tierheim|\btafel\b", "sicher",
+     "Spende an eine gemeinnützige Organisation"),
+    ("Spenden", r"\be\.\s?v\b|\bev\b|stiftung|kirchengemeinde|pfarr", "prüfen",
+     "Verein/Kirche: Spenden zählen, Mitgliedsbeiträge an Sport- und Freizeitvereine nicht"),
+    ("Krankheitskosten", r"zahnarzt|zahnärzt|kieferorthop|dr\.\s?med|arztpraxis|hausarzt|facharzt|klinik|krankenhaus|physiothera"
+                         r"|ergothera|logopäd|psychothera|orthopäd|heilpraktik|zuzahlung|hörgerät|hoerger|hörakustik|hoerakustik",
+     "sicher", "Arzt, Therapie oder Klinik"),
+    ("Krankheitskosten", r"apotheke|optik|optiker|fielmann|brille|kontaktlinse", "prüfen",
+     "Zählt nur mit Rezept bzw. ärztlicher Verordnung"),
+    ("Handwerkerleistungen", r"schornsteinfeger|kaminkehrer", "sicher", "Schornsteinfeger: Handwerkerleistung"),
+    ("Handwerkerleistungen", r"sanitär|sanitaer|heizung|elektro(?!nik|markt)|elektrik|dachdecker|malerbetrieb|malermeister|maler und"
+                             r"|tischlerei|schreinerei|fliesen|installateur|klempner|zimmerei|rohrreinigung|schlüsseldienst"
+                             r"|handwerk|bodenleger|parkett|glaserei|fensterbau|rollladen|rolladen|wartung|reparatur", "prüfen",
+     "Handwerker: nur der Arbeitsanteil zählt, nicht Material, nicht Neubau"),
+    ("Haushaltsnahe Dienstleistungen", r"nebenkostenabrechnung|betriebskostenabrechnung|hausmeister|treppenhausreinigung"
+                                       r"|gebäudereinigung|gebaeudereinigung|fensterputz|haushaltshilfe|putzhilfe|reinigungskraft"
+                                       r"|gartenpflege|gartenservice|winterdienst|minijob-zentrale|minijobzentrale|knappschaft"
+                                       r"|umzugsunternehmen|umzugsservice|pflegedienst|tiersitter|hundesitter", "prüfen",
+     "Haushaltsnahe Dienstleistung: nur der Arbeitsanteil zählt"),
+    ("Werbungskosten / Arbeitsmittel", r"gewerkschaft|ver\.di|\bverdi\b|ig metall|ig bce|\bgew\b|berufsverband|kammerbeitrag"
+                                       r"|lohnsteuerhilfe|steuerberat|\bwiso\b|smartsteuer|taxfix|steuersparerklärung", "sicher",
+     "Beruflich veranlasst (Gewerkschaft, Berufsverband, Steuerberatung)"),
+    ("Werbungskosten / Arbeitsmittel", r"fachbuch|fachliteratur|fortbildung|weiterbildung|seminar|schulung|lehrgang|bewerbung"
+                                       r"|arbeitskleidung|berufskleidung|arbeitsmittel|jobticket|deutschlandticket|bahncard", "prüfen",
+     "Nur wenn beruflich veranlasst"),
+    ("Versicherungsbeiträge", r"hausrat|wohngebäude|wohngebaeude|gebäudeversicherung|glasversicherung|reiseversicherung"
+                              r"|handyversicherung|reiserücktritt", None, ""),   # nicht absetzbar: nie vorschlagen
+    ("Versicherungsbeiträge", r"haftpflicht|berufsunfähig|berufsunfaehig|unfallversicherung|risikolebens|risiko-lebens"
+                              r"|krankenzusatz|zahnzusatz|pflegezusatz|riester|rürup|ruerup|basisrente", "sicher",
+     "Vorsorgeaufwand"),
+    ("Versicherungsbeiträge", r"versicherung|rechtsschutz|kfz-vers|autoversich", "prüfen",
+     "Versicherung: Haftpflicht, Unfall, BU, Kfz-Haftpflicht zählen; Hausrat, Kasko, Reise nicht"),
+]
+STEUER_WISSEN_RE = [(a, re.compile(m), s, e) for a, m, s, e in STEUER_WISSEN]
+KAPITAL_RE = re.compile(r"zinsgutschrift|habenzins|\bzinsen\b|zinsertrag|dividende|ausschüttung|ausschuettung|ertragsgutschrift|kapitalertrag")
+KAPITAL_NICHT_RE = re.compile(r"sollzins|dispo|überziehung|ueberziehung|kredit|darlehen|tilgung")
+# Händler und Zahlungsdienste: dort kauft man alles Mögliche, eine Entscheidung gilt nicht für künftige Käufe
+STEUER_GENERISCH = re.compile(r"\b(amazon|paypal|ebay|otto\b|klarna|zalando|mediamarkt|media markt|saturn|lidl|aldi|rewe|edeka|kaufland"
+                              r"|dm-drogerie|rossmann|ikea|obi\b|bauhaus|hornbach|toom|real\b|apple|google|sumup|visa|mastercard)")
+
+# Was zählt, Grenzen (Stand 2026), Formular. Zahlen bitte jährlich prüfen.
+STEUER_INFO = {
+    "Werbungskosten / Arbeitsmittel": {"formular": "Anlage N", "text": "Jeder Ehepartner hat automatisch 1.230 € Arbeitnehmer-Pauschbetrag. Nur was darüber liegt, wirkt sich aus. Dazu kommen Wege zur Arbeit und Homeoffice-Tage, die nicht in den Buchungen stehen."},
+    "Spenden": {"formular": "Anlage Sonderausgaben", "text": "Bis 300 € je Spende reicht der Kontoauszug, darüber braucht es eine Zuwendungsbestätigung. Mitgliedsbeiträge an Sport- und Freizeitvereine zählen nicht."},
+    "Handwerkerleistungen": {"formular": "Anlage Haushaltsnahe Aufwendungen", "text": "Nur Arbeits-, Fahrt- und Maschinenkosten laut Rechnung, nicht das Material. Nur per Überweisung, nicht für einen Neubau. 20 % davon werden direkt von der Steuer abgezogen, höchstens 1.200 € im Jahr."},
+    "Haushaltsnahe Dienstleistungen": {"formular": "Anlage Haushaltsnahe Aufwendungen", "text": "Nur der Arbeitsanteil, per Überweisung. 20 % davon werden direkt von der Steuer abgezogen, höchstens 4.000 € im Jahr. Auch die Nebenkostenabrechnung enthält oft solche Anteile (Hausmeister, Treppenhaus, Garten)."},
+    "Krankheitskosten": {"formular": "Anlage Außergewöhnliche Belastungen", "text": "Wirkt sich erst über der zumutbaren Belastung aus. Erstattungen der Krankenkasse abziehen. Medikamente und Brillen nur mit Rezept bzw. Verordnung."},
+    "Versicherungsbeiträge": {"formular": "Anlage Vorsorgeaufwand", "text": "Bei Arbeitnehmern ist der Höchstbetrag (1.900 € je Person) meist schon durch Kranken- und Pflegeversicherung ausgeschöpft, Haftpflicht, Unfall oder BU wirken sich dann nicht mehr aus. Riester gehört in die Anlage AV, Rürup/Basisrente zählt als Altersvorsorge."},
+    "Kapitalerträge": {"formular": "Anlage KAP", "text": "Als Ehepaar habt ihr zusammen 2.000 € Sparer-Pauschbetrag. Hat die Bank Steuer einbehalten, obwohl ihr darunter liegt (kein oder zu kleiner Freistellungsauftrag), holt die Anlage KAP sie zurück."},
+    "Kinderbetreuung / Schule": {"formular": "Anlage Kind", "text": "Kinderbetreuung und Schulgeld sind teilweise absetzbar."},
+    "Sonstiges": {"formular": "", "text": "Bitte selbst einordnen. Kirchgeld und Kirchensteuer-Nachzahlungen sind Sonderausgaben."},
+}
+
+STEUER_CHECKLISTE = [
+    "Lohnsteuerbescheinigungen von euch beiden",
+    "Arbeitstage und einfache Entfernung zur Arbeit (Entfernungspauschale)",
+    "Homeoffice-Tage (6 € je Tag, höchstens 1.260 € im Jahr)",
+    "Nebenkostenabrechnung: Anteile für haushaltsnahe Dienstleistungen und Handwerker",
+    "Zuwendungsbestätigungen für Spenden über 300 €",
+    "Jahressteuerbescheinigungen der Banken (Kapitalerträge) und Bescheinigungen zu Riester/Rürup",
+]
 
 
-def steuer_zeilen(jahr):
-    return db().execute(f"""SELECT b.id, b.datum, b.gegenpartei, b.zweck, b.betrag, b.steuer, b.steuer_notiz, k.name konto FROM buchungen b
-        JOIN konten k ON k.id=b.konto_id WHERE b.steuer IS NOT NULL AND b.steuer != '' AND substr(b.datum,1,4)=? AND {kin()}
-        ORDER BY b.steuer, b.datum""", (jahr,)).fetchall()
+def zumutbare_belastung(gde):
+    """Zumutbare Belastung (§ 33 Abs. 3 EStG) für zusammen veranlagte Ehepaare ohne Kinder: 4/5/6 %, stufenweise berechnet."""
+    stufen = [(15340, 0.04), (51130, 0.05), (float("inf"), 0.06)]
+    rest, unten, summe = max(gde, 0.0), 0.0, 0.0
+    for oben, satz in stufen:
+        teil = min(rest, oben - unten)
+        if teil <= 0:
+            break
+        summe += teil * satz
+        rest -= teil
+        unten = oben
+    return round(summe, 2)
+
+
+def gp_norm(text):
+    return re.sub(r"\s+", " ", (text or "").strip().lower())
+
+
+def steuer_vorschlag(b):
+    """(Art, Sicherheit, Erklärung) nach Stichworten und Kategorie, sonst None."""
+    text = f"{(b['gegenpartei'] or '').lower()} {(b['zweck'] or '').lower()}"
+    if b["betrag"] > 0:
+        if KAPITAL_RE.search(text) and not KAPITAL_NICHT_RE.search(text):
+            return "Kapitalerträge", "sicher", "Zinsen oder Dividenden"
+        return None
+    for art, muster, sicher, erkl in STEUER_WISSEN_RE:
+        if muster.search(text):
+            return (art, sicher, erkl) if sicher else None
+    if b["kategorie"] == "Gesundheit":
+        return "Krankheitskosten", "prüfen", "Kategorie Gesundheit: zählt nur mit Rezept bzw. Verordnung"
+    return None
+
+
+def steuer_gedaechtnis():
+    """{Gegenpartei: Art oder None (= abgelehnt)} aus allen Entscheidungen; die jüngste gilt. Händler bleiben außen vor."""
+    out = {}
+    for r in db().execute(f"""SELECT b.gegenpartei, b.steuer, b.steuer_status FROM buchungen b JOIN konten k ON k.id=b.konto_id
+            WHERE b.steuer_status IN ('ja','nein') AND {kin()} ORDER BY b.datum, b.id"""):
+        g_ = gp_norm(r["gegenpartei"])
+        if g_ and not STEUER_GENERISCH.search(g_):
+            out[g_] = r["steuer"] if r["steuer_status"] == "ja" else None
+    return out
+
+
+def steuer_auswertung(jahr):
+    """Alle Buchungen des Jahres eingeteilt in bestätigt (von Hand oder automatisch), Vorschläge und abgelehnt."""
+    ziele = iban_ziele()
+    merk = steuer_gedaechtnis()
+    rows = db().execute(f"""SELECT b.id, b.datum, b.gegenpartei, b.zweck, b.betrag, b.kategorie, b.iban, b.konto_id, b.steuer, b.steuer_status,
+            b.steuer_notiz, k.name konto FROM buchungen b JOIN konten k ON k.id=b.konto_id
+        WHERE substr(b.datum,1,4)=? AND b.betrag != 0 AND b.kategorie != 'Umbuchung' AND {kin()} ORDER BY b.datum, b.id""", (jahr,)).fetchall()
+    bestaetigt, vorschlaege, abgelehnt = [], [], []
+    for r in rows:
+        e = dict(r)
+        if r["steuer_status"] == "ja" and r["steuer"]:
+            bestaetigt.append(dict(e, art=r["steuer"], auto=False))
+            continue
+        if r["steuer_status"] == "nein":
+            abgelehnt.append(dict(e, auto=False))
+            continue
+        z = ziele.get(iban_norm(r["iban"])) if r["iban"] else None
+        if z and z[0] != r["konto_id"]:
+            continue    # Überweisung zwischen eigenen Konten
+        g_ = gp_norm(r["gegenpartei"])
+        if g_ in merk:
+            if merk[g_]:
+                bestaetigt.append(dict(e, art=merk[g_], auto=True))
+            else:
+                abgelehnt.append(dict(e, auto=True))
+            continue
+        v = steuer_vorschlag(r)
+        if v:
+            vorschlaege.append(dict(e, art=v[0], sicherheit=v[1], grund=v[2]))
+    return {"bestaetigt": bestaetigt, "vorschlaege": vorschlaege, "abgelehnt": abgelehnt}
+
+
+def steuer_betrag(r):
+    """Betrag aus Steuersicht: Ausgaben positiv, bei Kapitalerträgen der Ertrag."""
+    return r["betrag"] if r["art"] == "Kapitalerträge" else -r["betrag"]
+
+
+def steuer_gruppen(liste):
+    gruppen = {}
+    for r in liste:
+        e = gruppen.setdefault(r["art"], {"art": r["art"], "summe": 0.0, "rows": []})
+        e["summe"] += steuer_betrag(r)
+        e["rows"].append(r)
+    return [gruppen[a] for a in STEUER_ARTEN if a in gruppen]
+
+
+def steuer_einschaetzung(art, summe, gde):
+    """Kurze Einschätzung, ob sich die Summe auswirkt (oder None)."""
+    if art == "Werbungskosten / Arbeitsmittel":
+        return tr("Liegt unter dem Pauschbetrag von 1.230 € je Person: wirkt sich nur zusammen mit Fahrtkosten und Homeoffice aus.") if summe < 1230 else \
+            tr("Liegt über dem Pauschbetrag von 1.230 €: eintragen lohnt sich, wenn die Ausgaben auf eine Person entfallen.")
+    if art in ("Handwerkerleistungen", "Haushaltsnahe Dienstleistungen"):
+        grenze = 1200 if art == "Handwerkerleistungen" else 4000
+        return tr("Höchstens etwa {b} Steuerersparnis (20 %, falls alles Arbeitskosten sind).", b=eur(min(summe * 0.2, grenze)))
+    if art == "Spenden":
+        return tr("Über dem Sonderausgaben-Pauschbetrag von 72 €: eintragen lohnt sich.") if summe > 72 else \
+            tr("Unter dem Sonderausgaben-Pauschbetrag von 72 €: wirkt sich allein nicht aus.")
+    if art == "Kapitalerträge":
+        return tr("Unter dem Sparer-Pauschbetrag von 2.000 €: steuerfrei, sofern ein Freistellungsauftrag besteht.") if summe <= 2000 else \
+            tr("Über dem Sparer-Pauschbetrag von 2.000 €: auf dem darüber liegenden Teil fällt Abgeltungsteuer an.")
+    if art == "Krankheitskosten" and gde:
+        zb = zumutbare_belastung(gde)
+        return tr("Zumutbare Belastung bei {g} Einkünften: {z}. Absetzbar wären davon {a}.", g=eur(gde), z=eur(zb), a=eur(max(summe - zb, 0.0)))
+    return None
+
+
+def steuer_jahre():
+    jahre = [r[0] for r in db().execute(
+        f"SELECT DISTINCT substr(b.datum,1,4) j FROM buchungen b JOIN konten k ON k.id=b.konto_id WHERE {kin()} ORDER BY j DESC")]
+    vorjahr = str(date.today().year - 1)
+    wunsch = request.args.get("jahr") or request.form.get("jahr")
+    jahr = wunsch if wunsch in jahre else (vorjahr if vorjahr in jahre else (jahre[0] if jahre else str(date.today().year)))
+    return jahre, jahr
 
 
 @app.route("/steuer/setzen", methods=["POST"])
 def steuer_setzen():
-    bid = int(request.form["id"])
+    """aktion: ja (mit Art und optional Notiz) | nein | offen (Entscheidung zurücknehmen). Mehrere ids möglich."""
+    ids = [int(i) for i in request.form.getlist("id") if i.isdigit()]
+    aktion = request.form.get("aktion", "ja")
     art = request.form.get("art", "")
-    if art and art not in STEUER_ARTEN:
+    if not ids or aktion not in ("ja", "nein", "offen") or (aktion == "ja" and art not in STEUER_ARTEN):
         abort(400)
+    erlaubt = ",".join(map(str, kids())) or "-1"
     notiz = request.form.get("notiz")
-    ids = ",".join(map(str, kids())) or "-1"
-    if notiz is None:
-        n = db().execute(f"UPDATE buchungen SET steuer=?, steuer_manuell=1 WHERE id=? AND konto_id IN ({ids})", (art or None, bid)).rowcount
-    else:
-        n = db().execute(f"UPDATE buchungen SET steuer=?, steuer_notiz=?, steuer_manuell=1 WHERE id=? AND konto_id IN ({ids})",
-                         (art or None, notiz.strip()[:200] or None, bid)).rowcount
+    n = 0
+    for bid in ids:
+        if aktion == "ja":
+            sql, par = "steuer=?, steuer_status='ja'", [art]
+            if notiz is not None:
+                sql += ", steuer_notiz=?"
+                par.append(notiz.strip()[:200] or None)
+        elif aktion == "nein":
+            sql, par = "steuer=NULL, steuer_status='nein'", []
+        else:
+            sql, par = "steuer=NULL, steuer_status=NULL", []
+        n += db().execute(f"UPDATE buchungen SET {sql} WHERE id=? AND konto_id IN ({erlaubt})", par + [bid]).rowcount
     if not n:
         abort(404)
     db().commit()
@@ -2203,32 +2372,63 @@ def steuer_setzen():
     return redirect(request.referrer or url_for("steuer"))
 
 
+@app.route("/steuer/einkuenfte", methods=["POST"])
+def steuer_einkuenfte():
+    """Gesamtbetrag der Einkünfte des Jahres (optional) für die Berechnung der zumutbaren Belastung."""
+    jahr = request.form.get("jahr", "")
+    if not re.fullmatch(r"\d{4}", jahr):
+        abort(400)
+    wert = zahl(request.form.get("gde", ""))
+    if wert is None:
+        db().execute("DELETE FROM einstellungen WHERE schluessel=?", (f"steuer_gde_{jahr}",))
+    else:
+        einst_setzen(f"steuer_gde_{jahr}", round(wert, 2))
+    db().commit()
+    return redirect(url_for("steuer", jahr=jahr))
+
+
 @app.route("/steuer")
 def steuer():
-    jahre = [r[0] for r in db().execute(
-        f"SELECT DISTINCT substr(b.datum,1,4) j FROM buchungen b JOIN konten k ON k.id=b.konto_id WHERE {kin()} ORDER BY j DESC")]
-    jahr = request.args.get("jahr") or (str(date.today().year - 1) if str(date.today().year - 1) in jahre else (jahre[0] if jahre else str(date.today().year)))
-    rows = steuer_zeilen(jahr)
-    gruppen = {}
-    for r in rows:
-        e = gruppen.setdefault(r["steuer"], {"art": r["steuer"], "summe": 0.0, "rows": []})
-        e["summe"] += -r["betrag"]
-        e["rows"].append(r)
-    gesamt_gehalt = db().execute(f"""SELECT COALESCE(SUM(b.betrag),0) FROM buchungen b JOIN konten k ON k.id=b.konto_id
+    jahre, jahr = steuer_jahre()
+    a = steuer_auswertung(jahr)
+    gde_roh = einst(f"steuer_gde_{jahr}")
+    gde = float(gde_roh) if gde_roh else None
+    gruppen = steuer_gruppen(a["bestaetigt"])
+    for gr in gruppen:
+        gr["info"] = STEUER_INFO.get(gr["art"], {})
+        gr["einschaetzung"] = steuer_einschaetzung(gr["art"], gr["summe"], gde)
+    vorschlaege = steuer_gruppen(a["vorschlaege"])
+    for gr in vorschlaege:
+        gr["rows"].sort(key=lambda r: (r["sicherheit"] != "sicher", r["datum"]))
+        gr["info"] = STEUER_INFO.get(gr["art"], {})
+    # Suche nach weiteren Buchungen, die man selbst hinzufügen möchte
+    q = request.args.get("q", "").strip()
+    treffer = []
+    if q:
+        schon = {r["id"] for r in a["bestaetigt"]}
+        treffer = [r for r in db().execute(f"""SELECT b.id, b.datum, b.gegenpartei, b.zweck, b.betrag, k.name konto FROM buchungen b
+                JOIN konten k ON k.id=b.konto_id WHERE substr(b.datum,1,4)=? AND b.betrag != 0 AND {kin()}
+                AND (lower(b.gegenpartei) LIKE ? OR lower(b.zweck) LIKE ?) ORDER BY b.datum DESC LIMIT 50""",
+                                                    (jahr, f"%{q.lower()}%", f"%{q.lower()}%")) if r["id"] not in schon]
+    gehalt = db().execute(f"""SELECT COALESCE(SUM(b.betrag),0) FROM buchungen b JOIN konten k ON k.id=b.konto_id
         WHERE b.kategorie='Gehalt' AND substr(b.datum,1,4)=? AND {kin()}""", (jahr,)).fetchone()[0]
-    return render_template("steuer.html", aktiv="steuer", jahre=jahre, jahr=jahr, gruppen=[gruppen[a] for a in STEUER_ARTEN if a in gruppen],
-                           arten=STEUER_ARTEN, lang_datum=lang_datum, anzahl=len(rows), gehalt=gesamt_gehalt)
+    return render_template("steuer.html", aktiv="steuer", jahre=jahre, jahr=jahr, gruppen=gruppen, vorschlaege=vorschlaege,
+                           n_vorschlaege=len(a["vorschlaege"]), abgelehnt=a["abgelehnt"], arten=STEUER_ARTEN, lang_datum=lang_datum,
+                           anzahl=len(a["bestaetigt"]), gehalt=gehalt, gde=gde, q=q, treffer=treffer, checkliste=STEUER_CHECKLISTE,
+                           steuer_betrag=steuer_betrag)
 
 
 @app.route("/steuer.csv")
 def steuer_csv():
-    jahr = request.args.get("jahr", str(date.today().year - 1))
+    _, jahr = steuer_jahre()
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow([tr(x) for x in ("Art", "Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Notiz")])
-    for r in steuer_zeilen(jahr):
-        w.writerow([tr(r["steuer"]), r["datum"], konto_name(r["konto"]), r["gegenpartei"], r["zweck"], f"{-r['betrag']:.2f}".replace(".", ","), r["steuer_notiz"] or ""])
-    return Response("\ufeff" + buf.getvalue(), mimetype="text/csv",
+    w.writerow([tr(x) for x in ("Art", "Formular", "Datum", "Konto", "Gegenpartei", "Verwendungszweck", "Betrag", "Notiz")])
+    for gr in steuer_gruppen(steuer_auswertung(jahr)["bestaetigt"]):
+        for r in gr["rows"]:
+            w.writerow([tr(r["art"]), tr(STEUER_INFO.get(r["art"], {}).get("formular", "")), r["datum"], konto_name(r["konto"]),
+                        r["gegenpartei"], r["zweck"], f"{steuer_betrag(r):.2f}".replace(".", ","), r["steuer_notiz"] or ""])
+    return Response("﻿" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=steuer_{jahr}.csv"})
 
 
@@ -3505,13 +3705,11 @@ def regeln_seite():
             if st:
                 topf = request.form.get("topf", "")
                 kat = request.form["kategorie"]
-                steuer = request.form.get("steuer", "")
-                db().execute("INSERT OR REPLACE INTO regeln(stichwort, kategorie, feld, topf_id, steuer) VALUES (?,?,?,?,?)",
+                db().execute("INSERT OR REPLACE INTO regeln(stichwort, kategorie, feld, topf_id) VALUES (?,?,?,?)",
                              (st, kat, feld,
-                              int(topf) if topf.isdigit() and kat == "Sparen" and int(topf) in [t["id"] for t in topf_optionen()] else None,
-                              steuer if steuer in STEUER_ARTEN else None))
+                              int(topf) if topf.isdigit() and kat == "Sparen" and int(topf) in [t["id"] for t in topf_optionen()] else None))
                 if request.form.get("ueberschreiben"):
-                    manuelle_freigeben(st, feld, steuer in STEUER_ARTEN)
+                    manuelle_freigeben(st, feld)
         db().commit()
         n = neu_zuordnen()
         flash(tr("Regeln gespeichert, {n} Buchung(en) neu zugeordnet.", n=n))
@@ -3520,7 +3718,7 @@ def regeln_seite():
         LEFT JOIN (SELECT t.id, t.name FROM toepfe t JOIN konten k ON k.id=t.konto_id WHERE """ + kin() + """) t ON t.id=r.topf_id
         ORDER BY r.kategorie, r.stichwort""").fetchall()
     eigene = [r[0] for r in db().execute("SELECT name FROM kategorien_eigen ORDER BY rowid")]
-    return render_template("regeln.html", rows=rows, aktiv="regeln", kategorien=ALLE_KATEGORIEN, toepfe=[], steuer_arten=STEUER_ARTEN, eigene=eigene,
+    return render_template("regeln.html", rows=rows, aktiv="regeln", kategorien=ALLE_KATEGORIEN, toepfe=[], eigene=eigene,
                            dauer=dauerauftraege_erkennen(), regel_anzeige=regel_anzeige, lang_datum=lang_datum)
 
 

@@ -202,13 +202,143 @@ class Seiten(Basis):
         self.pruefe_alle()
 
 
+class SteuerCheck(Basis):
+    def auswertung(self, jahr="2025"):
+        with A.app.test_request_context("/"):
+            return A.steuer_auswertung(jahr)
+
+    def setzen(self, bid, aktion, art=""):
+        r = self.client.post("/steuer/setzen", data={"id": str(bid), "aktion": aktion, "art": art})
+        self.assertEqual(r.status_code, 302)
+
+    def id_von(self, gp):
+        return self.sql("SELECT id FROM buchungen WHERE gegenpartei=? ORDER BY datum", (gp,))[0][0]
+
+    def test_vorschlaege_nach_stichworten(self):
+        self.buchung("2025-03-01", -50.0, "Sonstiges", gp="UNICEF Deutschland")
+        self.buchung("2025-03-02", -80.0, "Gesundheit", gp="Zahnarztpraxis Dr. Müller")
+        self.buchung("2025-03-03", -12.0, "Gesundheit", gp="Löwen-Apotheke")
+        self.buchung("2025-03-04", -95.0, "Wohnen & Kredit", gp="Bezirksschornsteinfeger Huber")
+        self.buchung("2025-03-05", -60.0, "Versicherung & Gebühren", gp="HUK Privathaftpflicht")
+        self.buchung("2025-03-06", -16.0, "Sonstiges", gp="ver.di Mitgliedsbeitrag")
+        self.buchung("2025-03-07", 12.34, "Einnahmen", gp="Bank", konto=TAGESGELD)
+        self.sql("UPDATE buchungen SET zweck='Zinsgutschrift' WHERE betrag=12.34")
+        v = {r["gegenpartei"]: (r["art"], r["sicherheit"]) for r in self.auswertung()["vorschlaege"]}
+        self.assertEqual(v["UNICEF Deutschland"], ("Spenden", "sicher"))
+        self.assertEqual(v["Zahnarztpraxis Dr. Müller"], ("Krankheitskosten", "sicher"))
+        self.assertEqual(v["Löwen-Apotheke"], ("Krankheitskosten", "prüfen"))
+        self.assertEqual(v["Bezirksschornsteinfeger Huber"], ("Handwerkerleistungen", "sicher"))
+        self.assertEqual(v["HUK Privathaftpflicht"], ("Versicherungsbeiträge", "sicher"))
+        self.assertEqual(v["ver.di Mitgliedsbeitrag"], ("Werbungskosten / Arbeitsmittel", "sicher"))
+        self.assertEqual(v["Bank"], ("Kapitalerträge", "sicher"))
+
+    def test_nicht_absetzbares_wird_nicht_vorgeschlagen(self):
+        self.buchung("2025-03-01", -9.0, "Versicherung & Gebühren", gp="Allianz Hausratversicherung")
+        self.buchung("2025-03-02", -40.0, "Lebensmittel", gp="REWE Markt")
+        self.buchung("2025-03-03", -120.0, "Mobilität", gp="Elektronik Shop")
+        self.buchung("2025-03-04", -300.0, "Umbuchung", gp="Spende an mich selbst")
+        self.assertEqual(self.auswertung()["vorschlaege"], [])
+
+    def test_uebernehmen_und_gedaechtnis_im_folgejahr(self):
+        self.buchung("2025-03-01", -50.0, "Sonstiges", gp="Kinderhilfe Musterstadt e.V.")
+        self.buchung("2026-03-01", -50.0, "Sonstiges", gp="Kinderhilfe Musterstadt e.V.")
+        self.setzen(self.id_von("Kinderhilfe Musterstadt e.V."), "ja", "Spenden")
+        a25, a26 = self.auswertung("2025"), self.auswertung("2026")
+        self.assertEqual([(r["art"], r["auto"]) for r in a25["bestaetigt"]], [("Spenden", False)])
+        self.assertEqual([(r["art"], r["auto"]) for r in a26["bestaetigt"]], [("Spenden", True)])
+        self.assertEqual(a26["vorschlaege"], [])
+
+    def test_ablehnen_und_gedaechtnis(self):
+        self.buchung("2025-03-01", -30.0, "Freizeit / Shopping", gp="TSV Musterstadt e.V.")
+        self.buchung("2025-09-01", -30.0, "Freizeit / Shopping", gp="TSV Musterstadt e.V.")
+        self.setzen(self.id_von("TSV Musterstadt e.V."), "nein")
+        a = self.auswertung()
+        self.assertEqual(a["vorschlaege"], [])
+        self.assertEqual(sorted(r["auto"] for r in a["abgelehnt"]), [False, True])
+        self.setzen(self.id_von("TSV Musterstadt e.V."), "offen")     # zurücknehmen
+        self.assertEqual(len(self.auswertung()["vorschlaege"]), 2)
+
+    def test_haendler_werden_nicht_gemerkt(self):
+        self.buchung("2025-03-01", -40.0, "Sonstiges", gp="AMAZON EU S.A R.L.")
+        self.buchung("2025-04-01", -25.0, "Sonstiges", gp="AMAZON EU S.A R.L.")
+        self.setzen(self.id_von("AMAZON EU S.A R.L."), "ja", "Werbungskosten / Arbeitsmittel")
+        a = self.auswertung()
+        self.assertEqual(len(a["bestaetigt"]), 1)      # nur die eine bestätigte, der zweite Kauf nicht automatisch
+        self.assertFalse(a["bestaetigt"][0]["auto"])
+
+    @unittest.skipIf(__import__("sqlite3").sqlite_version_info < (3, 35), "SQLite ohne DROP COLUMN")
+    def test_alte_markierungen_gelten_als_bestaetigt(self):
+        self.buchung("2025-03-01", -200.0, "Wohnen & Kredit", gp="Malerbetrieb Klecks")
+        self.sql("UPDATE buchungen SET steuer='Handwerkerleistungen', steuer_status=NULL")
+        with sqlite3_verbindung() as c:
+            c.execute("ALTER TABLE buchungen DROP COLUMN steuer_status")
+        A.init_db()
+        self.assertEqual([r["art"] for r in self.auswertung()["bestaetigt"]], ["Handwerkerleistungen"])
+
+    def test_seite_csv_und_hinweise(self):
+        self.buchung("2025-03-01", -350.0, "Sonstiges", gp="Ärzte ohne Grenzen")
+        self.buchung("2025-03-02", -2000.0, "Gesundheit", gp="Zahnarztpraxis Dr. Müller")
+        self.setzen(self.id_von("Ärzte ohne Grenzen"), "ja", "Spenden")
+        self.setzen(self.id_von("Zahnarztpraxis Dr. Müller"), "ja", "Krankheitskosten")
+        self.client.post("/steuer/einkuenfte", data={"jahr": "2025", "gde": "80.000"})
+        t = self.text("/steuer?jahr=2025")
+        self.assertIn("Zuwendungsbestätigung nötig", t)
+        self.assertIn("Zumutbare Belastung bei 80.000,00 € Einkünften: 4.135,30 €", t)
+        csv_text = self.client.get("/steuer.csv?jahr=2025").get_data(as_text=True)
+        self.assertIn("Spenden;Anlage Sonderausgaben;2025-03-01", csv_text)
+        self.assertIn(";350,00;", csv_text)
+        self.assertNotIn("Vorschläge prüfen", t)
+        self.text("/steuer?jahr=2025&q=zahnarzt")
+        self.text("/steuer?jahr=2025", "en")
+
+    def test_zumutbare_belastung(self):
+        self.assertEqual(A.zumutbare_belastung(10000), 400.0)
+        self.assertEqual(A.zumutbare_belastung(80000), 4135.3)
+
+    def test_steuerfeld_ist_aus_buchungen_und_regeln_verschwunden(self):
+        self.buchung("2025-03-01", -50.0, "Sonstiges", gp="UNICEF")
+        for url in ("/buchungen", "/regeln"):
+            html = self.client.get(url).get_data(as_text=True)
+            self.assertNotIn("Haushaltsnahe Dienstleistungen", html, url)   # keine Steuer-Art-Auswahl mehr
+
+
+def sqlite3_verbindung():
+    import contextlib
+    import sqlite3
+
+    @contextlib.contextmanager
+    def v():
+        c = sqlite3.connect(A.DB_PATH)
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+    return v()
+
+
 class Uebersetzung(unittest.TestCase):
-    def test_neue_texte_der_kachel_sind_uebersetzt(self):
+    def pruefe(self, template):
         with open(os.path.join(APP_DIR, "static", "i18n", "en.json"), encoding="utf-8") as f:
             en = json.load(f)
-        with open(os.path.join(APP_DIR, "templates", "_veraenderung.html"), encoding="utf-8") as f:
-            texte = re.findall(r'_\("([^"]+)"', f.read())
+        with open(os.path.join(APP_DIR, "templates", template), encoding="utf-8") as f:
+            texte = re.findall(r'''_\((["'])(.+?)\1''', f.read())
+        texte = [t for _, t in texte]
         self.assertTrue(texte)
+        self.assertEqual([t for t in texte if t not in en], [])
+
+    def test_kachel(self):
+        self.pruefe("_veraenderung.html")
+
+    def test_steuer_seite(self):
+        self.pruefe("steuer.html")
+
+    def test_steuerwissen(self):
+        with open(os.path.join(APP_DIR, "static", "i18n", "en.json"), encoding="utf-8") as f:
+            en = json.load(f)
+        texte = [e for _, _, s, e in A.STEUER_WISSEN if s] + [i["text"] for i in A.STEUER_INFO.values()] \
+            + [i["formular"] for i in A.STEUER_INFO.values() if i["formular"]] + A.STEUER_CHECKLISTE + A.STEUER_ARTEN \
+            + ["Zinsen oder Dividenden", "Kategorie Gesundheit: zählt nur mit Rezept bzw. Verordnung"]
         self.assertEqual([t for t in texte if t not in en], [])
 
 

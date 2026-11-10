@@ -11,7 +11,6 @@
     {% for m in monate %}<option value="{{ m }}" {{ 'selected' if m==monat }}>{{ monat_label(m) }}</option>{% endfor %}</select>
   <select name="kategorie" onchange="this.form.submit()"><option value="">{{ _("Alle Kategorien") }}</option>
     {% for k in kategorien|abc %}<option value="{{ k }}" {{ 'selected' if k==kat }}>{{ k|kat }}</option>{% endfor %}</select>
-  <label class="chk"><input type="checkbox" name="steuer" value="1" {{ 'checked' if nur_steuer }} onchange="this.form.submit()"> {{ _("nur Steuer-relevante") }}</label>
   <input name="q" value="{{ q }}" placeholder="{{ _("Suchen …") }}"><button>{{ _("Filtern") }}</button>
   <button type="button" class="sec" onclick="regelDialog('', '', '')">{{ _("＋ Neue Regel") }}</button>
   <a class="btn" href="{{ url_for('export_csv') }}" style="background:var(--bg);color:var(--text);border:1px solid var(--line)">{{ _("Export CSV") }}</a>
@@ -23,14 +22,12 @@
   <b><span id="s_n">0</span> {{ _("ausgewählt") }}</b>
   <select id="s_kat"><option value="">{{ _("Kategorie …") }}</option>{% for k in kategorien|abc %}<option value="{{ k }}">{{ k|kat }}</option>{% endfor %}</select>
   <button type="button" class="sec" onclick="sammelKat()">{{ _("Setzen") }}</button>
-  <select id="s_steuer"><option value="">{{ _("Steuer …") }}</option><option value="-">{{ _("Steuer entfernen") }}</option>{% for a in steuer_arten %}<option value="{{ a }}">{{ a|kat }}</option>{% endfor %}</select>
-  <button type="button" class="sec" onclick="sammelSteuer()">{{ _("Setzen") }}</button>
   <button type="button" class="sec" onclick="sammelTeilen()">{{ _("Aufteilen …") }}</button>
   <button type="button" class="sec" onclick="sammelLeeren()">{{ _("Auswahl aufheben") }}</button>
 </div>
-<form method="post" id="sf" action="{{ url_for('buchungen_mehrfach') }}" hidden><input type="hidden" name="aktion" id="sf_aktion"><input type="hidden" name="kategorie" id="sf_kat"><input type="hidden" name="art" id="sf_art"><span id="sf_ids"></span></form>
+<form method="post" id="sf" action="{{ url_for('buchungen_mehrfach') }}" hidden><input type="hidden" name="aktion" id="sf_aktion"><input type="hidden" name="kategorie" id="sf_kat"><span id="sf_ids"></span></form>
 <table class="buch">
-  <tr class="kopf"><th class="sel"><input type="checkbox" id="alle" title="{{ _("Alle sichtbaren auswählen") }}" onchange="alleWaehlen(this.checked)"></th><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("Konto") }}</th><th class="r">{{ _("Betrag") }}</th><th>{{ _("Kategorie") }}</th>{% if toepfe %}<th>{{ _("Spartopf") }}</th>{% endif %}<th>{{ _("Steuer") }}</th><th></th></tr>
+  <tr class="kopf"><th class="sel"><input type="checkbox" id="alle" title="{{ _("Alle sichtbaren auswählen") }}" onchange="alleWaehlen(this.checked)"></th><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("Konto") }}</th><th class="r">{{ _("Betrag") }}</th><th>{{ _("Kategorie") }}</th>{% if toepfe %}<th>{{ _("Spartopf") }}</th>{% endif %}<th></th></tr>
   {% for b in rows %}<tr>
     <td class="sel"><input type="checkbox" class="zsel" value="{{ b.id }}" onclick="zeileWaehlen(event, this)"></td>
     <td>{{ b.datum[8:] }}.{{ b.datum[5:7] }}.{{ b.datum[2:4] }}</td>
@@ -44,16 +41,12 @@
       </select>
       {% if b.via %}<div class="muted" style="font-size:12px;margin-top:3px" title="{{ _("Diese Buchung geht an bzw. kommt von einem eigenen Konto. Die Kategorie richtet sich nach der Einstellung dieses Kontos unter Import → Konten.") }}">{{ _("↳ lt. Konto-Einstellung") }} ({{ b.via }})</div>{% endif %}
     </td>
-    <td><select class="steuersel" onchange="steuerSetzen({{ b.id }}, this)" title="{{ _("In die Steuer-Jahresliste aufnehmen") }}">
-        <option value="">{{ _("Steuer:") }} –</option>
-        {% for a in steuer_arten %}<option value="{{ a }}" {{ 'selected' if a==b.steuer }}>{{ a|kat }}</option>{% endfor %}
-      </select></td>
     <td><button type="button" class="sec" title="{{ _("Regel aus dieser Buchung erstellen") }}"
         data-gp="{{ b.gegenpartei }}" data-zweck="{{ b.zweck }}" data-kat="{{ b.kategorie }}"
         onclick="regelAusZeile(this)">{{ _("Regel") }}</button>
       {% if b.teil_von or b.betrag_orig is not none %}<form method="post" action="{{ url_for('buchung_teilen_aufheben', bid=b.id) }}" style="display:inline" onsubmit="return confirm({{ _js('Aufteilung aufheben? Die Teile werden wieder zu einer Buchung.') }})"><button class="sec" title="{{ _("Aufteilung aufheben") }}">{{ _("Teilung ✕") }}</button></form>
       {% else %}<button type="button" class="sec" title="{{ _("Buchung auf mehrere Kategorien aufteilen") }}" data-id="{{ b.id }}" data-betrag="{{ b.betrag|abs }}" data-kat="{{ b.kategorie }}" data-text="{{ b.datum[8:] }}.{{ b.datum[5:7] }}. {{ b.gegenpartei }}" onclick="teilenDialog(this)">{{ _("Aufteilen") }}</button>{% endif %}</td>
-  </tr>{% else %}<tr><td colspan="9" class="muted">{{ _("Keine Buchungen gefunden.") }}</td></tr>{% endfor %}
+  </tr>{% else %}<tr><td colspan="8" class="muted">{{ _("Keine Buchungen gefunden.") }}</td></tr>{% endfor %}
 </table>
 </div>
 
@@ -67,8 +60,6 @@
     <div class="muted" style="font-size:12px;margin-top:-4px">{{ _("Nur ein Feld ausgefüllt: die Regel prüft nur dieses Feld. Beide ausgefüllt: beide müssen passen. „enthält“ = der Text darf Teil des Feldes sein, „ist genau“ = das ganze Feld muss so lauten (z. B. „Urlaub“, aber nicht „Urlaub Sonderzahlung“). Tippe auf einen Vorschlag, um ihn zu übernehmen.") }}</div>
     <label>{{ _("… dann Kategorie") }}<br>
       <select id="r_kat" style="width:100%" onchange="topfZeige()">{% for k in kategorien|abc %}<option value="{{ k }}">{{ k|kat }}</option>{% endfor %}</select></label>
-    <label>{{ _("… und Steuer-Art (optional)") }}<br>
-      <select id="r_steuer" style="width:100%"><option value="">– {{ _("keine") }} –</option>{% for a in steuer_arten %}<option value="{{ a }}">{{ a|kat }}</option>{% endfor %}</select></label>
     <div id="r_vor" class="muted" style="font-size:13px;min-height:1.4em"></div>
     <label id="r_ueberbox" class="chk" style="display:none;white-space:normal"><input type="checkbox" id="r_ueber" onchange="vorschau()"> <span>{{ _("Auch die") }} <b id="r_nm">0</b> {{ _("von Hand gesetzten Buchungen überschreiben") }}</span></label>
     <div style="display:flex;gap:8px;justify-content:flex-end">
@@ -126,10 +117,6 @@ function sammelKat() {
   if (!confirm(txf({{ _('{n} Buchung(en) auf „{k}“ setzen?')|tojson }}, {n: zsel().length, k: document.getElementById("s_kat").selectedOptions[0].text}))) return;
   document.getElementById("sf_kat").value = k; sammelSenden("kategorie");
 }
-function sammelSteuer() {
-  const v = document.getElementById("s_steuer").value; if (!v) return;
-  document.getElementById("sf_art").value = v === "-" ? "" : v; sammelSenden("steuer");
-}
 function sammelTeilen() {
   tBulk = true; tGesamt = 0; tKat = "Wohnen & Kredit";
   const f = document.getElementById("tf"); f.action = "{{ url_for('buchungen_mehrfach') }}";
@@ -175,11 +162,6 @@ async function setzen(id, sel) {
   const j = await r.json().catch(() => ({}));
   if (j.kategorie && j.kategorie !== sel.value) alert(txf({{ _('Der Server hat „{a}“ gespeichert statt „{b}“ (manuell={m}).')|tojson }}, {a: j.kategorie, b: sel.value, m: j.manuell}));
   location.reload();
-}
-async function steuerSetzen(id, sel) {
-  const fd = new FormData(); fd.append("id", id); fd.append("art", sel.value);
-  const r = await fetch("{{ url_for('steuer_setzen') }}", {method: "POST", body: fd, headers: {"X-Requested-With": "fetch"}});
-  sel.style.outline = r.ok ? "2px solid var(--pos)" : "2px solid var(--neg)";
 }
 async function topfSetzen(id, sel) {
   const fd = new FormData(); fd.append("id", id); fd.append("topf", sel.value);
@@ -256,7 +238,6 @@ async function speichern() {
   fd.append("stichwort", f.st); fd.append("stichwort2", f.st2); fd.append("feld", f.feld); fd.append("genau1", f.g1); fd.append("genau2", f.g2);
   fd.append("kategorie", document.getElementById("r_kat").value);
   fd.append("topf", document.getElementById("r_topf") ? document.getElementById("r_topf").value : "");
-  fd.append("steuer", document.getElementById("r_steuer").value);
   if (document.getElementById("r_ueber").checked) fd.append("ueberschreiben", "1");
   const r = await fetch("{{ url_for('regel_neu') }}", {method: "POST", body: fd});
   if (r.ok) location.reload(); else document.getElementById("r_vor").textContent = {{ _('Bitte ein Stichwort eingeben.')|tojson }};

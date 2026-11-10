@@ -16,7 +16,6 @@
     </select>
     <select name="kategorie">{% for k in kategorien|abc %}<option value="{{ k }}">{{ k|kat }}</option>{% endfor %}</select>
     {% if toepfe %}<select name="topf" title="{{ _("Nur bei Kategorie Sparen") }}"><option value="">{{ _("Spartopf (optional)") }}</option>{% for t in toepfe %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>{% endif %}
-    <select name="steuer" title="{{ _("Optional: Buchung automatisch in die Steuer-Jahresliste aufnehmen") }}"><option value="">{{ _("Steuer: keine") }}</option>{% for a in steuer_arten %}<option value="{{ a }}">{{ a|kat }}</option>{% endfor %}</select>
     <label class="chk" title="{{ _("Sonst bleiben von Hand gesetzte Kategorien unverändert") }}" style="white-space:normal"><input type="checkbox" name="ueberschreiben"> {{ _("Von Hand gesetzte Buchungen überschreiben") }}</label>
     <button>{{ _("Regel hinzufügen") }}</button>
   </form>
@@ -49,11 +48,10 @@
 </div>
 <div class="card">
 <table>
-  <tr><th>{{ _("Stichwort") }}</th><th>{{ _("Feld") }}</th><th>{{ _("Kategorie") }}</th><th>{{ _("Steuer") }}</th><th></th></tr>
+  <tr><th>{{ _("Stichwort") }}</th><th>{{ _("Feld") }}</th><th>{{ _("Kategorie") }}</th><th></th></tr>
   {% for r in rows %}<tr><td>{{ regel_anzeige(r.stichwort, r.feld) }}</td>
     <td class="muted">{{ tr({'alle':'Gegenpartei oder Zweck','gegenpartei':'Gegenpartei','zweck':'Verwendungszweck','kombi':'Gegenpartei + Zweck'}[r.feld]) }}</td>
     <td><span class="tag">{{ r.kategorie|kat }}</span></td>
-    <td>{% if r.steuer %}<span class="tag">{{ r.steuer|kat }}</span>{% endif %}</td>
     <td class="r"><form method="post"><button class="sec" name="loeschen" value="{{ r.id }}">{{ _("Löschen") }}</button></form></td></tr>{% endfor %}
 </table>
 </div>

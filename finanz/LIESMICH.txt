@@ -247,3 +247,12 @@ NEU IN VERSION 1.7.2
 
 NEU IN VERSION 1.7.3
 - Die Kachel "Veränderung Girokonto" (Übersicht und Jahresanalyse) zeigt jetzt Endstand − Anfangsstand, sobald Kontostände bekannt sind. Ergeben die Buchungen einen anderen Betrag, steht darunter ein Hinweis mit dem fehlenden Betrag und ein Link zur Lücken-Prüfung.
+
+NEU IN VERSION 1.8.0
+- Steuer-Check: Unter "Steuer" schlägt das Tool steuerlich relevante Buchungen selbst vor (Spenden, Krankheitskosten,
+  Handwerker, haushaltsnahe Dienstleistungen, Werbungskosten, Versicherungen, Kapitalerträge). Erkannt wird lokal anhand
+  typischer Stichworte, ohne Internet. Vorschläge übernehmen oder als "nicht relevant" verwerfen; die Entscheidung gilt
+  künftig auch für dieselbe Gegenpartei (außer bei Händlern wie Amazon). Nicht Erkanntes lässt sich per Suche hinzufügen.
+- Pro Steuer-Art: was zählt, in welche Anlage es gehört und ob es sich lohnt (Pauschbeträge, Höchstbeträge,
+  zumutbare Belastung bei Krankheitskosten). Dazu eine Checkliste für Dinge, die nicht in den Buchungen stehen.
+- Das Steuer-Feld in Buchungen und Regeln entfällt. Bisher markierte Buchungen gelten als übernommen.

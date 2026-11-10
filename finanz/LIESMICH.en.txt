@@ -254,3 +254,12 @@ NEW IN VERSION 1.7.2
 
 NEW IN VERSION 1.7.3
 - The "Change in checking account" tile (overview and yearly analysis) now shows end balance − start balance whenever balances are known. If the transactions add up to a different amount, a note below shows the missing amount with a link to the gap check.
+
+NEW IN VERSION 1.8.0
+- Tax check: Under "Steuer" (tax), the tool now suggests tax-relevant transactions itself (donations, medical costs,
+  tradesmen, household services, work expenses, insurance, capital income). Detection runs locally based on typical
+  keywords, without internet. Accept suggestions or dismiss them as "not relevant"; the decision also applies to the same
+  counterparty in the future (except for retailers such as Amazon). Anything not detected can be added via search.
+- For each tax type: what counts, which form it belongs to, and whether it pays off (lump sums, maximum amounts,
+  reasonable burden for medical costs). Plus a checklist of things that are not in the transactions.
+- The tax field in transactions and rules is gone. Previously marked transactions count as accepted.
