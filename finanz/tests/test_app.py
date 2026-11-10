@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.dirname(HIER)
@@ -138,6 +139,64 @@ class KachelVeraenderung(Basis):
         t = self.text("/?modus=monat", "en")
         self.assertIn("Change in checking account +600,00 €", t)
         self.assertIn("Transactions add up to +950,00 €, -350,00 € missing", t)
+
+
+class Vorschau(Basis):
+    def haushalt(self, saldo_ende=2000.0, miete=1200.0):
+        """Juli–Oktober 2026: Gehalt am 1., Sparrate am 2., Miete am 3., Abo am 15., alle 3 Tage Einkauf 40 €, einmal Urlaub."""
+        for m in ("07", "08", "09", "10"):
+            self.buchung(f"2026-{m}-01", 3000.0, "Gehalt", gp="Arbeitgeber GmbH")
+            self.buchung(f"2026-{m}-02", -300.0, "Sparen", gp="Ich Tagesgeld")
+            self.buchung(f"2026-{m}-03", -miete, "Wohnen & Kredit", gp="Vermieter")
+            self.buchung(f"2026-{m}-15", -12.99, "Freizeit / Shopping", gp="Streamingdienst")
+        tag = date(2026, 7, 1)
+        while tag <= date(2026, 10, 28):
+            self.buchung(tag.isoformat(), -40.0, "Lebensmittel", gp="Supermarkt")
+            tag += timedelta(days=3)
+        self.buchung("2026-08-20", -2000.0, "Urlaub", gp="Reisebüro")
+        self.buchung("2026-10-28", -5.0, "Sonstiges", gp="Kiosk")   # letzter Buchungstag
+        self.saldo("2026-10-28", saldo_ende)
+
+    def vorschau(self):
+        with A.app.test_request_context("/"):
+            return A.prognose()
+
+    def test_termine_und_tagesausgaben(self):
+        self.haushalt()
+        v = self.vorschau()
+        self.assertEqual(v["ref"], "2026-10-28")
+        self.assertAlmostEqual(v["start"], 2000.0, places=2)
+        termine = {(t["datum"], t["name"]): round(t["betrag"], 2) for t in v["termine"]}
+        self.assertEqual(termine[("2026-11-01", "Arbeitgeber GmbH")], 3000.0)
+        self.assertEqual(termine[("2026-11-02", "Ich Tagesgeld")], -300.0)   # Sparrate aufs Tagesgeld zählt mit
+        self.assertEqual(termine[("2026-11-03", "Vermieter")], -1200.0)
+        self.assertEqual(termine[("2026-11-15", "Streamingdienst")], -12.99)
+        self.assertNotIn("Reisebüro", {t["name"] for t in v["termine"]})
+        # ca. 10 Einkäufe à 40 € in 30 Tagen; der Urlaub verzerrt den Median nicht
+        self.assertTrue(12 < v["pro_tag"] < 16, v["pro_tag"])
+        self.assertEqual(v["gehalt"]["datum"], "2026-11-01")
+        self.assertAlmostEqual(v["vor_gehalt"], 2000.0 - 3 * v["pro_tag"], places=1)
+        self.assertIsNone(v["minus_ab"])
+
+    def test_warnung_wenn_es_ins_minus_geht(self):
+        self.haushalt(saldo_ende=-1500.0, miete=2900.0)
+        v = self.vorschau()
+        self.assertIsNotNone(v["minus_ab"])
+        t = self.text("/?modus=monat")
+        self.assertIn("geht das Girokonto voraussichtlich ins Minus", t)
+        self.assertIn("Vorschau Girokonto", t)
+
+    def test_ohne_kontostand_keine_vorschau(self):
+        self.oktober()
+        self.assertIsNone(self.vorschau())
+        self.assertNotIn("Vorschau Girokonto", self.text("/?modus=monat"))
+
+    def test_fixkosten_unveraendert(self):
+        self.haushalt()
+        with A.app.test_request_context("/"):
+            fix, _ = A.fixkosten_erkennen()
+        self.assertEqual(sorted(f["name"] for f in fix), ["Streamingdienst", "Vermieter"])   # ohne Sparrate, ohne Gehalt
+        self.assertIn("Vermieter", self.text("/fixkosten"))
 
 
 DKB_CSV = """"Girokonto";"DE89370400440532013000"
@@ -386,6 +445,9 @@ class Uebersetzung(unittest.TestCase):
 
     def test_steuer_seite(self):
         self.pruefe("steuer.html")
+
+    def test_uebersicht(self):
+        self.pruefe("dashboard.html")
 
     def test_steuerwissen(self):
         with open(os.path.join(APP_DIR, "static", "i18n", "en.json"), encoding="utf-8") as f:

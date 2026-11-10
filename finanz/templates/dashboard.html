@@ -36,6 +36,26 @@
   {% include "_veraenderung.html" %}
 </div>
 
+{% if vorschau %}
+<div class="card" style="margin-bottom:16px">
+  <h2>{{ _("Vorschau Girokonto") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("voraussichtlicher Kontostand der nächsten Wochen") }}</span></h2>
+  {% if vorschau.minus_ab %}<div class="warn">{{ _("Achtung: Ab {d} geht das Girokonto voraussichtlich ins Minus (tiefster Stand {b} am {t}).", d=lang_datum(vorschau.minus_ab), b=vorschau.tiefst[0]|eur, t=lang_datum(vorschau.tiefst[1])) }}</div>{% endif %}
+  <div class="row" style="margin-bottom:8px">
+    {% if vorschau.gehalt %}<div class="kpi"><div class="l">{{ _("Vor dem nächsten Gehalt ({d})", d=lang_datum(vorschau.gehalt.datum)) }}</div><div class="v {{ 'neg' if vorschau.vor_gehalt < 0 }}">{{ vorschau.vor_gehalt|eur }}</div></div>{% endif %}
+    <div class="kpi"><div class="l">{{ _("Tiefster Stand") }}</div><div class="v {{ 'neg' if vorschau.tiefst[0] < 0 }}">{{ vorschau.tiefst[0]|eur }}</div><div class="muted" style="font-size:13px">{{ _("am") }} {{ lang_datum(vorschau.tiefst[1]) }}</div></div>
+    <div class="kpi"><div class="l">{{ _("In {n} Tagen", n=vorschau.punkte|length - 1) }}</div><div class="v {{ 'neg' if vorschau.ende.saldo < 0 }}">{{ vorschau.ende.saldo|eur }}</div></div>
+  </div>
+  <div id="vorschau"></div>
+  <details style="margin-top:8px">
+    <summary style="cursor:pointer" class="muted">{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }}) · {{ _("dazu täglich etwa {b} für alles Übrige", b=vorschau.pro_tag|eur) }}</summary>
+    <table style="margin-top:6px">
+      {% for t in vorschau.termine %}<tr><td style="white-space:nowrap">{{ lang_datum(t.datum) }}</td><td>{{ t.name }}</td><td class="muted">{{ t.kat|kat }}</td><td class="r {{ 'pos' if t.betrag > 0 }}">{{ t.betrag|eur }}</td></tr>{% else %}<tr><td class="muted">{{ _("Keine erkannt.") }}</td></tr>{% endfor %}
+    </table>
+  </details>
+  <p class="muted" style="margin:8px 0 0;font-size:12px">{{ _("Ab dem Kontostand vom {d} (letzter Import). Regelmäßige Zahlungen kommen zum erwarteten Termin, unregelmäßige Einnahmen sind nicht eingerechnet. Eine Schätzung, keine Garantie.", d=lang_datum(vorschau.ref)) }}{% if vorschau.alt_tage > 7 %} <b>{{ _("Der letzte Import ist {n} Tage alt, die Vorschau beginnt deshalb in der Vergangenheit.", n=vorschau.alt_tage) }}</b>{% endif %}</p>
+</div>
+{% endif %}
+
 
 <div class="card" style="margin-bottom:16px">
   <h2>{{ _("Geldfluss") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("woher das Geld kommt und wohin es in dieser Periode fließt (Klick auf Ziele zeigt die Buchungen)") }}</span></h2>
@@ -75,6 +95,9 @@
 {% block scripts %}{% if not leer %}
 <script>
 const D = {{ daten|tojson }};
+if (D.vorschau) linien(document.getElementById("vorschau"), [
+  {name: {{ _("Bisher")|tojson }}, punkte: D.vorschau.ist, farbe: "var(--c2)", ohnePunkte: true},
+  {name: {{ _("Vorschau (geschätzt)")|tojson }}, punkte: D.vorschau.punkte, farbe: "var(--c1)", ohnePunkte: true, gestrichelt: true}], 220);
 sankey(document.getElementById("sankey"), D.sankey);
 donut(document.getElementById("donut"), D.donut);
 balken(document.getElementById("verlauf"), D.verlauf.labels, [

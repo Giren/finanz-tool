@@ -154,12 +154,15 @@ function linienZeichnen(host, serien, hoehe) {
     el("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--line)"}, svg);
     el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, fmt(v));
   }
+  if (min < 0) el("line", {x1: L, x2: W - Rr, y1: Y(0), y2: Y(0), stroke: "var(--neg)", "stroke-width": 1.5}, svg);
   [t0, t1].forEach((tt, i) => el("text", {x: i ? W - Rr : L, y: H - 8, "text-anchor": i ? "end" : "start"}, svg,
     new Date(tt).toLocaleDateString(document.documentElement.lang === "de" ? "de-DE" : "en-GB", {month: "short", year: "2-digit"})));
   serien.forEach(s => {
     if (!s.punkte.length) return;
-    el("polyline", {points: s.punkte.map(p => `${X(p.datum)},${Y(p.saldo)}`).join(" "), fill: "none", stroke: s.farbe, "stroke-width": 2.5, "pointer-events": "none"}, svg);
-    s.punkte.forEach(p => el("circle", {cx: X(p.datum), cy: Y(p.saldo), r: 3.5, fill: s.farbe, "pointer-events": "none"}, svg));
+    const linienArt = {points: s.punkte.map(p => `${X(p.datum)},${Y(p.saldo)}`).join(" "), fill: "none", stroke: s.farbe, "stroke-width": 2.5, "pointer-events": "none"};
+    if (s.gestrichelt) linienArt["stroke-dasharray"] = "6 4";
+    el("polyline", linienArt, svg);
+    if (!s.ohnePunkte) s.punkte.forEach(p => el("circle", {cx: X(p.datum), cy: Y(p.saldo), r: 3.5, fill: s.farbe, "pointer-events": "none"}, svg));
   });
   const linie = el("line", {y1: T, y2: H - B, stroke: "var(--muted)", "stroke-dasharray": "3 3", opacity: 0, "pointer-events": "none"}, svg);
   const marker = serien.map(s => el("circle", {r: 6, fill: s.farbe, stroke: "var(--card)", "stroke-width": 2, opacity: 0, "pointer-events": "none"}, svg));

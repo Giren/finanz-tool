@@ -1568,8 +1568,11 @@ def dashboard():
     rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
     sp = sparen_detail(cur["start"], cur["end"])
     daten["sankey"] = sankey_daten(d["einnahmen"], d["gehalt"], d["kat"], d["sparen"], sp["je_topf"], rest, cur["start"], cur["end"], d["umb"])
+    vorschau = prognose()
+    if vorschau:
+        daten["vorschau"] = {"ist": vorschau["ist"], "punkte": vorschau["punkte"]}
     return render_template("dashboard.html", leer=False, aktiv="dash", modus=modus, ausgleich_hinweis=ausgleich_hinweis(), sp=sp, lang_datum=lang_datum,
-                           von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]),
+                           von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]), vorschau=vorschau,
                            hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
                            pers=pers[::-1], cur=cur, d=d, fokus=fokus, weitere=weitere, daten=daten, unkat=unkat,
                            sparquote=sparquote, rest=rest, jahr=jahr)
@@ -2058,11 +2061,21 @@ def dauerauftraege_erkennen():
 
 
 def fixkosten_erkennen():
-    rows = db().execute(f"""SELECT b.datum, b.gegenpartei, b.zweck, b.betrag, b.kategorie FROM buchungen b
+    rows = db().execute(f"""SELECT b.id, b.datum, b.gegenpartei, b.zweck, b.betrag, b.kategorie FROM buchungen b
         JOIN konten k ON k.id=b.konto_id WHERE k.typ='giro' AND b.betrag < 0 AND b.kategorie NOT IN ('Sparen','Umbuchung')
         AND {kein()} ORDER BY b.datum""").fetchall()
     if not rows:
         return [], None
+    out, ref = wiederkehrende_zahlungen(rows)
+    aus = {r["schluessel"] for r in db().execute("SELECT schluessel FROM fix_ausblenden")}
+    out = [e for e in out if e["key"] not in aus]
+    out.sort(key=lambda x: -x["pro_monat"])
+    return out, ref
+
+
+def wiederkehrende_zahlungen(rows):
+    """Regelmäßige Zahlungen (gleiche Gegenpartei in festem Rhythmus) aus Buchungen gleichen Vorzeichens.
+    Beträge sind positiv; jede Gruppe kennt ihre Buchungs-IDs."""
     ref = date.fromisoformat(max(r["datum"] for r in rows))
     gruppen = defaultdict(list)
     for r in rows:
@@ -2072,7 +2085,7 @@ def fixkosten_erkennen():
     def auswerten(name, liste):
         tage = defaultdict(float)
         for r in liste:
-            tage[r["datum"]] += -r["betrag"]
+            tage[r["datum"]] += abs(r["betrag"])
         daten = sorted(tage)
         rh = rhythmus_von(daten)
         if not rh:
@@ -2092,7 +2105,7 @@ def fixkosten_erkennen():
                 "kat": kat, "rhythmus": rname, "monate": mon, "betrag": betraege[-1], "mittel": mittel, "schwankend": schwankend,
                 "pro_monat": (mittel if schwankend else betraege[-1]) / mon, "letzte": daten[-1], "naechste": naechste.isoformat(),
                 "anzahl": len(daten), "aktiv": aktiv, "vorher": vorher if (vorher and not schwankend and abs(betraege[-1] - vorher) > 0.005 * vorher) else None,
-                "suche": (anzeige["gegenpartei"] or anzeige["zweck"] or name)[:40]}
+                "suche": (anzeige["gegenpartei"] or anzeige["zweck"] or name)[:40], "ids": [r["id"] for r in liste]}
 
     out = []
     for name, liste in gruppen.items():
@@ -2112,9 +2125,6 @@ def fixkosten_erkennen():
                     e = auswerten(sn, sl)
                     if e:
                         out.append(e)
-    aus = {r["schluessel"] for r in db().execute("SELECT schluessel FROM fix_ausblenden")}
-    out = [e for e in out if e["key"] not in aus]
-    out.sort(key=lambda x: -x["pro_monat"])
     return out, ref
 
 
@@ -2145,6 +2155,96 @@ def fix_ausblenden():
         flash(tr("„{n}“ zählt nicht mehr als Fixkosten.", n=name or key))
     db().commit()
     return redirect(url_for("fixkosten"))
+
+
+# Vorschau: voraussichtlicher Kontostand der Girokonten ------------------------------
+# Start = Kontostand am letzten Buchungstag. Regelmäßige Zahlungen (Gehalt, Miete, Daueraufträge, auch aufs Tagesgeld)
+# kommen zu ihrem erwarteten Termin; alles Übrige wird als gleichmäßige tägliche Ausgabe angenommen
+# (Median der letzten drei 30-Tage-Zeiträume, damit ein einmaliger Urlaub die Vorschau nicht verzerrt).
+# Unregelmäßige Einnahmen werden nicht eingerechnet (vorsichtige Schätzung).
+VORSCHAU_TAGE = 60
+
+
+def prognose(tage=VORSCHAU_TAGE):
+    konten = [r[0] for r in db().execute(f"SELECT id FROM konten k WHERE typ='giro' AND {kein()}")]
+    if not konten:
+        return None
+    rows = db().execute(f"""SELECT b.id, b.datum, b.gegenpartei, b.zweck, b.betrag, b.kategorie FROM buchungen b
+        JOIN konten k ON k.id=b.konto_id WHERE k.typ='giro' AND {kein()} ORDER BY b.datum""").fetchall()
+    if not rows:
+        return None
+    ref = date.fromisoformat(rows[-1]["datum"])
+    staende = [saldo_am(k, ref.isoformat()) for k in konten]
+    if any(s is None for s in staende):
+        return None
+    start = sum(staende)
+    ausgeblendet = {r["schluessel"] for r in db().execute("SELECT schluessel FROM fix_ausblenden")}
+    regelmaessig, ids = [], set()
+    for vz, teil in ((-1, [r for r in rows if r["betrag"] < 0]), (1, [r for r in rows if r["betrag"] > 0])):
+        if not teil:
+            continue
+        for e in wiederkehrende_zahlungen(teil)[0]:
+            if not e["aktiv"] or (vz < 0 and e["key"] in ausgeblendet):
+                continue
+            regelmaessig.append((vz, e))
+            ids.update(e["ids"])
+    # Termine im Vorschau-Zeitraum
+    ende = ref + timedelta(days=tage)
+    termine = []
+    for vz, e in regelmaessig:
+        betrag = vz * (e["mittel"] if e["schwankend"] else e["betrag"])
+        basis = date.fromisoformat(e["naechste"])
+        i = 0
+        while True:
+            d = monate_addieren(basis, i * e["monate"])
+            i += 1
+            if d > ende:
+                break
+            if d <= ref:
+                if (ref - d).days > 7:
+                    continue          # deutlich überfällig: dieser Termin ist wohl ausgefallen
+                d = ref + timedelta(days=1)   # knapp überfällig: kommt vermutlich gleich
+            termine.append({"datum": d.isoformat(), "betrag": betrag, "name": e["name"], "kat": e["kat"]})
+    termine.sort(key=lambda t: (t["datum"], t["betrag"]))
+    # Variable Ausgaben pro Tag
+    summen = []
+    for k in range(3):
+        bis_, von_ = ref - timedelta(days=30 * k), ref - timedelta(days=30 * (k + 1))
+        if von_ < date.fromisoformat(rows[0]["datum"]) - timedelta(days=1):
+            break
+        summen.append(sum(-r["betrag"] for r in rows if r["betrag"] < 0 and r["id"] not in ids
+                          and von_.isoformat() < r["datum"] <= bis_.isoformat()))
+    pro_tag = statistics.median(summen) / 30 if summen else 0.0
+    # Tagesverlauf
+    je_tag = defaultdict(float)
+    for t in termine:
+        je_tag[t["datum"]] += t["betrag"]
+    punkte, stand = [{"datum": ref.isoformat(), "saldo": round(start, 2)}], start
+    tiefst = (start, ref.isoformat())
+    for n in range(1, tage + 1):
+        d = (ref + timedelta(days=n)).isoformat()
+        stand += je_tag.get(d, 0.0) - pro_tag
+        punkte.append({"datum": d, "saldo": round(stand, 2)})
+        if stand < tiefst[0]:
+            tiefst = (stand, d)
+    ist = []
+    for n in range(30, 0, -3):
+        d = (ref - timedelta(days=n)).isoformat()
+        werte = [saldo_am(k, d) for k in konten]
+        ist.append({"datum": d, "saldo": round(sum(werte), 2)})
+    ist.append(punkte[0])
+    # Bis zum nächsten Gehalt (größter regelmäßiger Eingang)
+    eingaenge = [t for t in termine if t["betrag"] > 0]
+    gehalt = next((t for t in eingaenge if t["kat"] == "Gehalt"), None) or (max(eingaenge, key=lambda t: t["betrag"]) if eingaenge else None)
+    vor_gehalt = None
+    if gehalt:
+        tag_davor = (date.fromisoformat(gehalt["datum"]) - timedelta(days=1)).isoformat()
+        vor_gehalt = next((p["saldo"] for p in punkte if p["datum"] == tag_davor), punkte[0]["saldo"])
+    minus_ab = next((p["datum"] for p in punkte if p["saldo"] < 0), None)
+    return {"ref": ref.isoformat(), "start": start, "punkte": punkte, "ist": ist, "tiefst": tiefst, "minus_ab": minus_ab,
+            "gehalt": gehalt, "vor_gehalt": vor_gehalt, "pro_tag": pro_tag, "ende": punkte[-1],
+            "termine": [t for t in termine if t["datum"] <= (ref + timedelta(days=30)).isoformat()],
+            "alt_tage": (date.today() - ref).days}
 
 
 # Steuer-Check ---------------------------------------------------------------------
