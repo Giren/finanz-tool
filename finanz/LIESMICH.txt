@@ -261,3 +261,9 @@ NEU IN VERSION 1.8.1
 - Steuer-Check: Klicks speichern im Hintergrund, die Seite springt nicht mehr nach oben.
 - Übernommene Buchungen: Art und Notiz werden sofort gespeichert, der Knopf "Speichern" entfällt.
 - Mehrfachauswahl: Haken pro Buchung und "alle" pro Gruppe, dann mehrere auf einmal übernehmen oder als nicht relevant markieren.
+
+NEU IN VERSION 1.8.2
+- Steuer-Check: Neuer Abschnitt "Behinderung". Für bis zu zwei Personen GdB und Merkzeichen eintragen; das Tool zeigt den
+  Behinderten-Pauschbetrag (z. B. GdB 50: 1.140 €), die behinderungsbedingte Fahrtkostenpauschale (ab GdB 80, GdB 70 mit G,
+  oder aG/Bl/TBl/H) und Hinweise zum Arbeitsweg. Die Angaben gelten in den Folgejahren weiter, bis sie geändert werden,
+  und stehen auch im CSV-Export.

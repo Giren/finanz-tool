@@ -314,6 +314,37 @@ class SteuerCheck(Basis):
         self.assertIn("data-sofort", html)
         self.assertIn('class="zsel"', html)
 
+    def test_behinderung_pauschbetraege(self):
+        self.assertEqual(A.behinderung_steuer(50, [])["pausch"], 1140)
+        self.assertEqual(A.behinderung_steuer(50, [])["fahrt"], 0)
+        self.assertEqual(A.behinderung_steuer(70, ["G"])["fahrt"], 900)
+        self.assertEqual(A.behinderung_steuer(80, [])["fahrt"], 900)
+        self.assertEqual(A.behinderung_steuer(100, ["aG"])["fahrt"], 4500)
+        self.assertEqual(A.behinderung_steuer(100, ["H"])["pausch"], 7400)
+        self.assertIsNone(A.behinderung_steuer(0, []))
+        with A.app.test_request_context("/"):
+            self.assertEqual(len(A.behinderung_steuer(50, ["G"])["hinweise"]), 2)   # Arbeitsweg + Krankheitskosten
+            self.assertEqual(len(A.behinderung_steuer(40, [])["hinweise"]), 0)
+
+    def test_behinderung_speichern_anzeigen_und_vorjahr(self):
+        self.buchung("2025-03-01", -80.0, "Gesundheit", gp="Zahnarzt Weiß")
+        self.buchung("2026-03-01", -80.0, "Gesundheit", gp="Zahnarzt Weiß")
+        r = self.client.post("/steuer/behinderung", data={"jahr": "2025", "name_1": "Alex", "gdb_1": "50", "gdb_2": "0"})
+        self.assertEqual(r.status_code, 302)
+        t = self.text("/steuer?jahr=2025")
+        self.assertIn("GdB 50", t)
+        self.assertIn("Pauschbetrag 1.140,00 €", t)
+        self.assertIn("Feststellungsbescheid", t)
+        t26 = self.text("/steuer?jahr=2026")
+        self.assertIn("Pauschbetrag 1.140,00 €", t26)
+        self.assertIn("Angaben aus 2025 übernommen", t26)
+        csv_text = self.client.get("/steuer.csv?jahr=2025").get_data(as_text=True)
+        self.assertIn("Behinderten-Pauschbetrag;Anlage Außergewöhnliche Belastungen;;;Alex;GdB 50;1140,00", csv_text)
+        self.client.post("/steuer/behinderung", data={"jahr": "2026", "gdb_1": "0", "gdb_2": "0"})   # ab 2026 keiner mehr
+        self.assertNotIn("Pauschbetrag 1.140,00 €", self.text("/steuer?jahr=2026"))
+        self.assertIn("Pauschbetrag 1.140,00 €", self.text("/steuer?jahr=2025"))
+        self.text("/steuer?jahr=2025", "en")
+
     def test_zumutbare_belastung(self):
         self.assertEqual(A.zumutbare_belastung(10000), 400.0)
         self.assertEqual(A.zumutbare_belastung(80000), 4135.3)
@@ -361,7 +392,11 @@ class Uebersetzung(unittest.TestCase):
             en = json.load(f)
         texte = [e for _, _, s, e in A.STEUER_WISSEN if s] + [i["text"] for i in A.STEUER_INFO.values()] \
             + [i["formular"] for i in A.STEUER_INFO.values() if i["formular"]] + A.STEUER_CHECKLISTE + A.STEUER_ARTEN \
-            + ["Zinsen oder Dividenden", "Kategorie Gesundheit: zählt nur mit Rezept bzw. Verordnung"]
+            + ["Zinsen oder Dividenden", "Kategorie Gesundheit: zählt nur mit Rezept bzw. Verordnung",
+               "Sie zählen zusätzlich zum Behinderten-Pauschbetrag.", "Behinderten-Pauschbetrag", "Behinderungsbedingte Fahrtkostenpauschale",
+               "Feststellungsbescheid bzw. Schwerbehindertenausweis (GdB und Merkzeichen)", "Person",
+               "Arbeitsweg: statt Entfernungspauschale die tatsächlichen Kosten oder pauschal 0,30 € je gefahrenem Kilometer (Hin- und Rückweg).",
+               "Schwerbehindert: Krankheitskosten zählen zusätzlich zum Pauschbetrag."]
         self.assertEqual([t for t in texte if t not in en], [])
 
 

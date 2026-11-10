@@ -268,3 +268,9 @@ NEW IN VERSION 1.8.1
 - Tax check: Clicks save in the background, the page no longer jumps back to the top.
 - Accepted transactions: Type and note are saved immediately, the "Save" button is gone.
 - Multiple selection: Tick transactions or "all" per group, then accept several at once or mark them as not relevant.
+
+NEW IN VERSION 1.8.2
+- Tax check: New "Disability" section. Enter the degree of disability (GdB) and markers for up to two people; the tool
+  shows the disability lump sum (e.g. GdB 50: 1,140 €), the disability-related travel cost lump sum (from GdB 80, GdB 70
+  with G, or aG/Bl/TBl/H) and notes on the commute. The details carry over to following years until changed, and are
+  included in the CSV export.

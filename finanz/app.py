@@ -2237,6 +2237,54 @@ def zumutbare_belastung(gde):
     return round(summe, 2)
 
 
+# Behinderung (§ 33b EStG, Stand 2026): Pauschbeträge stehen in keiner Buchung, sie hängen nur an GdB und Merkzeichen
+BEHINDERT_PAUSCH = {20: 384, 30: 620, 40: 860, 50: 1140, 60: 1440, 70: 1780, 80: 2120, 90: 2460, 100: 2840}
+MERKZEICHEN = ["G", "aG", "H", "Bl", "TBl"]
+
+
+def behinderung_steuer(gdb, mz):
+    """Pauschbeträge und Hinweise für eine Person mit Grad der Behinderung `gdb` und Merkzeichen `mz`."""
+    mz = set(mz or [])
+    if gdb not in BEHINDERT_PAUSCH and not mz & {"H", "Bl", "TBl"}:
+        return None
+    pausch = 7400 if mz & {"H", "Bl", "TBl"} else BEHINDERT_PAUSCH[gdb]
+    if mz & {"aG", "Bl", "TBl", "H"}:
+        fahrt = 4500
+    elif gdb >= 80 or (gdb >= 70 and "G" in mz):
+        fahrt = 900
+    else:
+        fahrt = 0
+    hinweise = []
+    if gdb >= 70 or (gdb >= 50 and "G" in mz):
+        hinweise.append(tr("Arbeitsweg: statt Entfernungspauschale die tatsächlichen Kosten oder pauschal 0,30 € je gefahrenem Kilometer (Hin- und Rückweg)."))
+    if gdb >= 50:
+        hinweise.append(tr("Schwerbehindert: Krankheitskosten zählen zusätzlich zum Pauschbetrag."))
+    return {"pausch": pausch, "fahrt": fahrt, "hinweise": hinweise}
+
+
+def behinderung_laden(jahr):
+    """Angaben für das Jahr; fehlen sie, gelten die des letzten Vorjahres mit Angaben (der Bescheid gilt meist weiter)."""
+    for j in range(int(jahr), int(jahr) - 30, -1):
+        roh = einst(f"steuer_gdb_{j}")
+        if roh is not None:
+            try:
+                daten = json.loads(roh)
+            except ValueError:
+                return [], None
+            return daten, (str(j) if str(j) != jahr else None)
+    return [], None
+
+
+def behinderung_auswertung(jahr):
+    personen, aus_jahr = behinderung_laden(jahr)
+    out = []
+    for p in personen:
+        e = behinderung_steuer(p.get("gdb", 0), p.get("mz", []))
+        if e:
+            out.append(dict(p, **e))
+    return out, personen, aus_jahr
+
+
 def gp_norm(text):
     return re.sub(r"\s+", " ", (text or "").strip().lower())
 
@@ -2388,16 +2436,38 @@ def steuer_einkuenfte():
     return redirect(url_for("steuer", jahr=jahr))
 
 
+@app.route("/steuer/behinderung", methods=["POST"])
+def steuer_behinderung():
+    """GdB und Merkzeichen für bis zu zwei Personen (gemeinsame Veranlagung) für das Jahr speichern."""
+    jahr = request.form.get("jahr", "")
+    if not re.fullmatch(r"\d{4}", jahr):
+        abort(400)
+    personen = []
+    for i in ("1", "2"):
+        gdb = request.form.get(f"gdb_{i}", "0")
+        gdb = int(gdb) if gdb.isdigit() and int(gdb) in BEHINDERT_PAUSCH else 0
+        mz = [m for m in request.form.getlist(f"mz_{i}") if m in MERKZEICHEN]
+        if gdb or mz:
+            personen.append({"name": request.form.get(f"name_{i}", "").strip()[:40], "gdb": gdb, "mz": mz})
+    einst_setzen(f"steuer_gdb_{jahr}", json.dumps(personen, ensure_ascii=False))   # leere Liste = "keine", gilt auch weiter
+    db().commit()
+    return redirect(url_for("steuer", jahr=jahr) + "#behinderung")
+
+
 @app.route("/steuer")
 def steuer():
     jahre, jahr = steuer_jahre()
     a = steuer_auswertung(jahr)
     gde_roh = einst(f"steuer_gde_{jahr}")
     gde = float(gde_roh) if gde_roh else None
+    behinderung, beh_personen, beh_aus_jahr = behinderung_auswertung(jahr)
     gruppen = steuer_gruppen(a["bestaetigt"])
     for gr in gruppen:
         gr["info"] = STEUER_INFO.get(gr["art"], {})
         gr["einschaetzung"] = steuer_einschaetzung(gr["art"], gr["summe"], gde)
+        if gr["art"] == "Krankheitskosten" and any(p["gdb"] >= 50 for p in behinderung):
+            gr["einschaetzung"] = (gr["einschaetzung"] + " " if gr["einschaetzung"] else "") + tr("Sie zählen zusätzlich zum Behinderten-Pauschbetrag.")
+    checkliste = STEUER_CHECKLISTE + (["Feststellungsbescheid bzw. Schwerbehindertenausweis (GdB und Merkzeichen)"] if behinderung else [])
     vorschlaege = steuer_gruppen(a["vorschlaege"])
     for gr in vorschlaege:
         gr["rows"].sort(key=lambda r: (r["sicherheit"] != "sicher", r["datum"]))
@@ -2415,8 +2485,9 @@ def steuer():
         WHERE b.kategorie='Gehalt' AND substr(b.datum,1,4)=? AND {kin()}""", (jahr,)).fetchone()[0]
     return render_template("steuer.html", aktiv="steuer", jahre=jahre, jahr=jahr, gruppen=gruppen, vorschlaege=vorschlaege,
                            n_vorschlaege=len(a["vorschlaege"]), abgelehnt=a["abgelehnt"], arten=STEUER_ARTEN, lang_datum=lang_datum,
-                           anzahl=len(a["bestaetigt"]), gehalt=gehalt, gde=gde, q=q, treffer=treffer, checkliste=STEUER_CHECKLISTE,
-                           steuer_betrag=steuer_betrag)
+                           anzahl=len(a["bestaetigt"]) + len(behinderung), gehalt=gehalt, gde=gde, q=q, treffer=treffer, checkliste=checkliste,
+                           steuer_betrag=steuer_betrag, behinderung=behinderung, beh_personen=beh_personen, beh_aus_jahr=beh_aus_jahr,
+                           gdb_stufen=sorted(BEHINDERT_PAUSCH), merkzeichen=MERKZEICHEN)
 
 
 @app.route("/steuer.csv")
@@ -2429,6 +2500,13 @@ def steuer_csv():
         for r in gr["rows"]:
             w.writerow([tr(r["art"]), tr(STEUER_INFO.get(r["art"], {}).get("formular", "")), r["datum"], konto_name(r["konto"]),
                         r["gegenpartei"], r["zweck"], f"{steuer_betrag(r):.2f}".replace(".", ","), r["steuer_notiz"] or ""])
+    formular = tr("Anlage Außergewöhnliche Belastungen")
+    for p in behinderung_auswertung(jahr)[0]:
+        wer = p["name"] or tr("Person")
+        info = f"GdB {p['gdb']}" + (" " + ", ".join(p["mz"]) if p["mz"] else "")
+        w.writerow([tr("Behinderten-Pauschbetrag"), formular, "", "", wer, info, f"{p['pausch']:.2f}".replace(".", ","), ""])
+        if p["fahrt"]:
+            w.writerow([tr("Behinderungsbedingte Fahrtkostenpauschale"), formular, "", "", wer, info, f"{p['fahrt']:.2f}".replace(".", ","), ""])
     return Response("﻿" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=steuer_{jahr}.csv"})
 
