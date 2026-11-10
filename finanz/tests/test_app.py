@@ -178,6 +178,18 @@ class Vorschau(Basis):
         self.assertAlmostEqual(v["vor_gehalt"], 2000.0 - 3 * v["pro_tag"], places=1)
         self.assertIsNone(v["minus_ab"])
 
+    def test_hin_und_her_zum_tagesgeld_veraendert_nichts(self):
+        self.haushalt()
+        ohne = self.vorschau()["pro_tag"]
+        for raus, rein, betrag in (("2026-08-10", "2026-08-25", 500.0), ("2026-09-05", "2026-09-18", 700.0), ("2026-10-07", "2026-10-20", 350.0)):
+            self.buchung(raus, -betrag, "Sparen", gp="Ich Tagesgeld")
+            self.buchung(rein, betrag, "Sparen", gp="Ich Tagesgeld")
+        v = self.vorschau()
+        self.assertAlmostEqual(v["pro_tag"], ohne, places=2)
+        self.assertEqual(len(v["bloecke"]), 3)
+        self.assertTrue(all(b["ein"] > 0 for b in v["bloecke"]))
+        self.assertIn("so wird gerechnet", self.text("/?modus=monat"))
+
     def test_warnung_wenn_es_ins_minus_geht(self):
         self.haushalt(saldo_ende=-1500.0, miete=2900.0)
         v = self.vorschau()

@@ -283,3 +283,10 @@ NEW IN VERSION 1.9.0
 - Overview: "Things to check" points out double charges, new recurring payments, price increases, unusually high
   expenses and a missing salary. "OK" hides a note for good.
 - Fix: Fixed costs now show price increases above 10 % (previously the payment was then treated as "fluctuating").
+
+NEW IN VERSION 1.9.1
+- Checking account forecast: "Everything else" now uses outgoing AND incoming checking account transactions. Previously,
+  transfers to savings counted as spending but taking money back did not, so the forecast dropped far too steeply.
+- The card shows how it is calculated: the last three 30-day periods with outgoing, incoming and net amounts.
+- Recurring payments are detected even when the same counterparty also receives irregular payments
+  (e.g. a savings standing order plus one-off transfers, a subscription next to one-off purchases).

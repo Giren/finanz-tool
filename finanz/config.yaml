@@ -1,5 +1,5 @@
 name: "Finanzen lokal"
-version: "1.9.0"
+version: "1.9.1"
 slug: finanz
 description: "Lokale Finanzauswertung für DKB-Exporte (Flask + SQLite), keine Cloud / Local finance analysis for DKB exports (Flask + SQLite), no cloud"
 url: "http://homeassistant.local:5055"

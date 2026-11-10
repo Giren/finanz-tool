@@ -2124,12 +2124,25 @@ def wiederkehrende_zahlungen(rows):
         sub = defaultdict(list)
         for r in liste:
             sub[re.sub(r"[\d\W_]+", " ", (r["zweck"] or "").lower()).strip()[:40]].append(r)
+        gefunden = False
         if len(sub) > 1:
             for sn, sl in sub.items():
                 if sn and len(sl) >= 2:
                     e = auswerten(sn, sl)
                     if e:
                         out.append(e)
+                        gefunden = True
+        if not gefunden:
+            # z. B. Sparrate und unregelmäßige Überweisungen an dasselbe Konto, Abo neben Einzelkäufen: nach gleichem Betrag
+            je_betrag = defaultdict(list)
+            for r in liste:
+                je_betrag[round(abs(r["betrag"]), 2)].append(r)
+            if len(je_betrag) > 1:
+                for b, bl in je_betrag.items():
+                    if len(bl) >= 3:
+                        e = auswerten(f"{name}|{b:.2f}", bl)
+                        if e:
+                            out.append(e)
     return out, ref
 
 
@@ -2164,9 +2177,9 @@ def fix_ausblenden():
 
 # Vorschau: voraussichtlicher Kontostand der Girokonten ------------------------------
 # Start = Kontostand am letzten Buchungstag. Regelmäßige Zahlungen (Gehalt, Miete, Daueraufträge, auch aufs Tagesgeld)
-# kommen zu ihrem erwarteten Termin; alles Übrige wird als gleichmäßige tägliche Ausgabe angenommen
-# (Median der letzten drei 30-Tage-Zeiträume, damit ein einmaliger Urlaub die Vorschau nicht verzerrt).
-# Unregelmäßige Einnahmen werden nicht eingerechnet (vorsichtige Schätzung).
+# kommen zu ihrem erwarteten Termin; alles Übrige wird als gleichmäßige tägliche Veränderung angenommen:
+# Saldo aller übrigen Buchungen des Girokontos (Abgänge UND Eingänge, also auch Geld vom Tagesgeld zurück, Ausgleich,
+# Erstattungen), Median der letzten drei 30-Tage-Zeiträume, damit ein einmaliger Urlaub die Vorschau nicht verzerrt.
 VORSCHAU_TAGE = 60
 
 
@@ -2211,15 +2224,18 @@ def prognose(tage=VORSCHAU_TAGE):
                 d = ref + timedelta(days=1)   # knapp überfällig: kommt vermutlich gleich
             termine.append({"datum": d.isoformat(), "betrag": betrag, "name": e["name"], "kat": e["kat"]})
     termine.sort(key=lambda t: (t["datum"], t["betrag"]))
-    # Variable Ausgaben pro Tag
-    summen = []
+    # Übrige Buchungen pro Tag: Abgänge minus Eingänge, die zu keiner regelmäßigen Zahlung gehören
+    bloecke = []
     for k in range(3):
         bis_, von_ = ref - timedelta(days=30 * k), ref - timedelta(days=30 * (k + 1))
         if von_ < date.fromisoformat(rows[0]["datum"]) - timedelta(days=1):
             break
-        summen.append(sum(-r["betrag"] for r in rows if r["betrag"] < 0 and r["id"] not in ids
-                          and von_.isoformat() < r["datum"] <= bis_.isoformat()))
-    pro_tag = statistics.median(summen) / 30 if summen else 0.0
+        teil = [r for r in rows if r["id"] not in ids and von_.isoformat() < r["datum"] <= bis_.isoformat()]
+        bloecke.append({"von": (von_ + timedelta(days=1)).isoformat(), "bis": bis_.isoformat(),
+                        "aus": sum(-r["betrag"] for r in teil if r["betrag"] < 0), "ein": sum(r["betrag"] for r in teil if r["betrag"] > 0)})
+    for b in bloecke:
+        b["netto"] = b["aus"] - b["ein"]
+    pro_tag = statistics.median([b["netto"] for b in bloecke]) / 30 if bloecke else 0.0
     # Tagesverlauf
     je_tag = defaultdict(float)
     for t in termine:
@@ -2247,7 +2263,7 @@ def prognose(tage=VORSCHAU_TAGE):
         vor_gehalt = next((p["saldo"] for p in punkte if p["datum"] == tag_davor), punkte[0]["saldo"])
     minus_ab = next((p["datum"] for p in punkte if p["saldo"] < 0), None)
     return {"ref": ref.isoformat(), "start": start, "punkte": punkte, "ist": ist, "tiefst": tiefst, "minus_ab": minus_ab,
-            "gehalt": gehalt, "vor_gehalt": vor_gehalt, "pro_tag": pro_tag, "ende": punkte[-1],
+            "gehalt": gehalt, "vor_gehalt": vor_gehalt, "pro_tag": pro_tag, "bloecke": bloecke[::-1], "ende": punkte[-1],
             "termine": [t for t in termine if t["datum"] <= (ref + timedelta(days=30)).isoformat()],
             "alt_tage": (date.today() - ref).days}
 

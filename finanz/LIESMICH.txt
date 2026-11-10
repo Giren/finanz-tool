@@ -276,3 +276,10 @@ NEU IN VERSION 1.9.0
 - Übersicht: "Auffälligkeiten" weist auf doppelte Abbuchungen, neue regelmäßige Zahlungen, Preiserhöhungen,
   ungewöhnlich hohe Ausgaben und ein ausbleibendes Gehalt hin. Mit "OK" verschwindet ein Hinweis dauerhaft.
 - Fix: Fixkosten zeigen Preiserhöhungen über 10 % jetzt an (vorher galt die Zahlung dann als "schwankend").
+
+NEU IN VERSION 1.9.1
+- Vorschau Girokonto: "Alles Übrige" rechnet jetzt mit Abgängen UND Eingängen des Girokontos. Vorher zählten z. B.
+  Überweisungen aufs Tagesgeld als Ausgabe, das Zurückholen aber nicht, die Vorschau fiel dadurch viel zu stark.
+- Die Karte zeigt aufklappbar, wie gerechnet wird: die letzten drei 30-Tage-Zeiträume mit Abgängen, Eingängen und Saldo.
+- Regelmäßige Zahlungen werden auch erkannt, wenn an dieselbe Gegenpartei zusätzlich unregelmäßig gezahlt wird
+  (z. B. Sparrate plus Einzelüberweisungen aufs Tagesgeld, Abo neben Einzelkäufen).

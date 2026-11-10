@@ -60,12 +60,21 @@
   </div>
   <div id="vorschau"></div>
   <details style="margin-top:8px">
-    <summary style="cursor:pointer" class="muted">{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }}) · {{ _("dazu täglich etwa {b} für alles Übrige", b=vorschau.pro_tag|eur) }}</summary>
+    <summary style="cursor:pointer" class="muted">{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }})</summary>
     <table style="margin-top:6px">
       {% for t in vorschau.termine %}<tr><td style="white-space:nowrap">{{ lang_datum(t.datum) }}</td><td>{{ t.name }}</td><td class="muted">{{ t.kat|kat }}</td><td class="r {{ 'pos' if t.betrag > 0 }}">{{ t.betrag|eur }}</td></tr>{% else %}<tr><td class="muted">{{ _("Keine erkannt.") }}</td></tr>{% endfor %}
     </table>
   </details>
-  <p class="muted" style="margin:8px 0 0;font-size:12px">{{ _("Ab dem Kontostand vom {d} (letzter Import). Regelmäßige Zahlungen kommen zum erwarteten Termin, unregelmäßige Einnahmen sind nicht eingerechnet. Eine Schätzung, keine Garantie.", d=lang_datum(vorschau.ref)) }}{% if vorschau.alt_tage > 7 %} <b>{{ _("Der letzte Import ist {n} Tage alt, die Vorschau beginnt deshalb in der Vergangenheit.", n=vorschau.alt_tage) }}</b>{% endif %}</p>
+  <details style="margin-top:6px">
+    <summary style="cursor:pointer" class="muted">{{ _("Alles Übrige: täglich etwa {b}", b=vorschau.pro_tag|eur) if vorschau.pro_tag >= 0 else _("Alles Übrige: täglich etwa {b} mehr", b=(-vorschau.pro_tag)|eur) }} · {{ _("so wird gerechnet") }}</summary>
+    <p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Davon der mittlere der letzten drei 30-Tage-Zeiträume (Median), damit ein einzelner teurer Monat nicht durchschlägt, geteilt durch 30.") }}</p>
+    <table>
+      <tr><th>{{ _("Zeitraum") }}</th><th class="r">{{ _("Abgänge") }}</th><th class="r">{{ _("Eingänge") }}</th><th class="r">{{ _("Saldo") }}</th></tr>
+      {% for b in vorschau.bloecke %}<tr><td><a href="{{ url_for('buchungen', von=b.von, bis=b.bis, typ='giro') }}">{{ lang_datum(b.von) }} – {{ lang_datum(b.bis) }}</a></td>
+        <td class="r">{{ b.aus|eur }}</td><td class="r">{{ b.ein|eur }}</td><td class="r"><b>{{ (-b.netto)|eur }}</b></td></tr>{% endfor %}
+    </table>
+  </details>
+  <p class="muted" style="margin:8px 0 0;font-size:12px">{{ _("Ab dem Kontostand vom {d} (letzter Import). Regelmäßige Zahlungen kommen zum erwarteten Termin, alles Übrige gleichmäßig verteilt. Eine Schätzung, keine Garantie.", d=lang_datum(vorschau.ref)) }}{% if vorschau.alt_tage > 7 %} <b>{{ _("Der letzte Import ist {n} Tage alt, die Vorschau beginnt deshalb in der Vergangenheit.", n=vorschau.alt_tage) }}</b>{% endif %}</p>
 </div>
 {% endif %}
 
