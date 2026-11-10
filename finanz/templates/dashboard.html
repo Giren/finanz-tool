@@ -36,6 +36,19 @@
   {% include "_veraenderung.html" %}
 </div>
 
+{% if auffaellig %}
+<div class="card" style="margin-bottom:16px" id="auffaellig">
+  <h2>{{ _("Auffälligkeiten") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("bitte kurz prüfen") }}</span></h2>
+  <table>
+    {% for h in auffaellig %}<tr>
+      <td style="width:1.6em">{{ {'doppelt': '⧉', 'neu': '＋', 'preis': '↑', 'hoch': '!', 'fehlt': '⏳'}[h.art] }}</td>
+      <td><a href="{{ h.link }}">{{ h.text }}</a></td>
+      <td class="r"><form method="post" action="{{ url_for('auffaellig_ok') }}" class="aok"><input type="hidden" name="key" value="{{ h.key }}"><input type="hidden" name="text" value="{{ h.text }}"><button class="sec" title="{{ _("Geprüft, nicht mehr anzeigen") }}">{{ _("OK") }}</button></form></td>
+    </tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+
 {% if vorschau %}
 <div class="card" style="margin-bottom:16px">
   <h2>{{ _("Vorschau Girokonto") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("voraussichtlicher Kontostand der nächsten Wochen") }}</span></h2>
@@ -95,6 +108,14 @@
 {% block scripts %}{% if not leer %}
 <script>
 const D = {{ daten|tojson }};
+document.querySelectorAll("form.aok").forEach((f) => f.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await fetch(f.action, {method: "POST", body: new FormData(f), headers: {"X-Requested-With": "fetch"}});
+  if (!r.ok) return;
+  f.closest("tr").remove();
+  const karte = document.getElementById("auffaellig");
+  if (karte && !karte.querySelector("tr")) karte.remove();
+}));
 if (D.vorschau) linien(document.getElementById("vorschau"), [
   {name: {{ _("Bisher")|tojson }}, punkte: D.vorschau.ist, farbe: "var(--c2)", ohnePunkte: true},
   {name: {{ _("Vorschau (geschätzt)")|tojson }}, punkte: D.vorschau.punkte, farbe: "var(--c1)", ohnePunkte: true, gestrichelt: true}], 220);

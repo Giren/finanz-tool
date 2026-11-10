@@ -286,6 +286,7 @@ CREATE TABLE IF NOT EXISTS importe (
 CREATE TABLE IF NOT EXISTS einstellungen (schluessel TEXT PRIMARY KEY, wert TEXT);
 CREATE TABLE IF NOT EXISTS fix_ausblenden (schluessel TEXT PRIMARY KEY, name TEXT);
 CREATE TABLE IF NOT EXISTS luecken_ok (schluessel TEXT PRIMARY KEY, konto TEXT, text TEXT);
+CREATE TABLE IF NOT EXISTS auffaellig_ok (schluessel TEXT PRIMARY KEY, text TEXT, zeit TEXT);
 CREATE TABLE IF NOT EXISTS bankprofile (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL COLLATE NOCASE, daten TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS kategorien_eigen (name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS sonder_nein (schluessel TEXT PRIMARY KEY);
@@ -1569,10 +1570,11 @@ def dashboard():
     sp = sparen_detail(cur["start"], cur["end"])
     daten["sankey"] = sankey_daten(d["einnahmen"], d["gehalt"], d["kat"], d["sparen"], sp["je_topf"], rest, cur["start"], cur["end"], d["umb"])
     vorschau = prognose()
+    hinweise = auffaelligkeiten()
     if vorschau:
         daten["vorschau"] = {"ist": vorschau["ist"], "punkte": vorschau["punkte"]}
     return render_template("dashboard.html", leer=False, aktiv="dash", modus=modus, ausgleich_hinweis=ausgleich_hinweis(), sp=sp, lang_datum=lang_datum,
-                           von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]), vorschau=vorschau,
+                           von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]), vorschau=vorschau, auffaellig=hinweise,
                            hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
                            pers=pers[::-1], cur=cur, d=d, fokus=fokus, weitere=weitere, daten=daten, unkat=unkat,
                            sparquote=sparquote, rest=rest, jahr=jahr)
@@ -2095,6 +2097,9 @@ def wiederkehrende_zahlungen(rows):
         letzte6 = betraege[-6:]
         mittel = sum(letzte6) / len(letzte6)
         schwankend = mittel > 0 and (max(letzte6) - min(letzte6)) / mittel > 0.10
+        vorige = betraege[-6:-1]
+        if schwankend and len(vorige) >= 2 and max(vorige) - min(vorige) <= 0.005 * max(vorige):
+            schwankend = False      # vorher immer gleich, nur der letzte Betrag anders: Preisänderung, keine Schwankung
         letzter = date.fromisoformat(daten[-1])
         naechste = monate_addieren(letzter, mon)
         aktiv = (ref - letzter).days <= {1: 50, 3: 120, 6: 215, 12: 400}[mon]
@@ -2245,6 +2250,96 @@ def prognose(tage=VORSCHAU_TAGE):
             "gehalt": gehalt, "vor_gehalt": vor_gehalt, "pro_tag": pro_tag, "ende": punkte[-1],
             "termine": [t for t in termine if t["datum"] <= (ref + timedelta(days=30)).isoformat()],
             "alt_tage": (date.today() - ref).days}
+
+
+# Auffälligkeiten ---------------------------------------------------------------------
+# Hinweise auf der Übersicht: doppelte Abbuchung, neue regelmäßige Zahlung, Preiserhöhung, ungewöhnlich hohe Ausgabe,
+# ausbleibender regelmäßiger Eingang. Bezugstag ist der letzte Buchungstag (was danach kam, kennt das Tool nicht).
+AUFF_TAGE = 45            # so weit zurück wird geschaut
+AUFF_DOPPELT_MIN = 15.0   # doppelte Abbuchung erst ab diesem Betrag (zwei Brötchen am selben Tag sind normal), höchstens 2 Tage Abstand
+AUFF_HOCH_MIN = 250.0
+AUFF_HOCH_FAKTOR = 4.0
+
+
+def auffaelligkeiten():
+    rows = db().execute(f"""SELECT b.id, b.datum, b.gegenpartei, b.zweck, b.betrag, b.kategorie, b.teil_von, b.betrag_orig FROM buchungen b
+        JOIN konten k ON k.id=b.konto_id WHERE k.typ='giro' AND b.kategorie NOT IN ('Umbuchung') AND {kein()} ORDER BY b.datum, b.id""").fetchall()
+    if not rows:
+        return []
+    ref = date.fromisoformat(rows[-1]["datum"])
+    ab = (ref - timedelta(days=AUFF_TAGE)).isoformat()
+    out = []
+
+    def link(r):
+        return url_for("buchungen", q=(r["gegenpartei"] or "")[:40], von=(date.fromisoformat(r["datum"]) - timedelta(days=7)).isoformat(),
+                       bis=(date.fromisoformat(r["datum"]) + timedelta(days=7)).isoformat())
+
+    # 1. Doppelte Abbuchung (nicht, wenn derselbe Betrag dort ohnehin regelmäßig vorkommt, z. B. Kantine oder Wocheneinkauf)
+    haeufig = Counter((gp_norm(r["gegenpartei"]), round(r["betrag"], 2)) for r in rows)
+    letzte = {}
+    for r in rows:
+        if r["betrag"] > -AUFF_DOPPELT_MIN or r["datum"] < (ref - timedelta(days=AUFF_TAGE + 3)).isoformat() or r["teil_von"] or r["betrag_orig"] is not None:
+            continue
+        k = (gp_norm(r["gegenpartei"]), round(r["betrag"], 2))
+        if not k[0] or haeufig[k] >= 4:
+            continue
+        v = letzte.get(k)
+        if v and (date.fromisoformat(r["datum"]) - date.fromisoformat(v["datum"])).days <= 2 and r["datum"] >= ab:
+            out.append({"key": f"doppelt|{v['id']}|{r['id']}", "art": "doppelt", "datum": r["datum"], "link": link(r),
+                        "text": tr("Doppelt abgebucht? {n}: zweimal {b} ({a} und {c})", n=r["gegenpartei"], b=eur(-r["betrag"]),
+                                   a=lang_datum(v["datum"]), c=lang_datum(r["datum"]))})
+        letzte[k] = r
+    # 2.–3. Regelmäßige Zahlungen: neu, teurer, ausbleibend
+    for vz, teil in ((-1, [r for r in rows if r["betrag"] < 0 and r["kategorie"] != "Sparen"]), (1, [r for r in rows if r["betrag"] > 0])):
+        if not teil:
+            continue
+        for e in wiederkehrende_zahlungen(teil)[0]:
+            ids = set(e["ids"])
+            erste = min(r["datum"] for r in teil if r["id"] in ids)
+            if vz < 0 and e["aktiv"] and e["monate"] == 1 and erste >= (ref - timedelta(days=100)).isoformat() \
+                    and rows[0]["datum"] <= (date.fromisoformat(erste) - timedelta(days=60)).isoformat():   # nicht bloß Beginn der Daten
+                out.append({"key": f"neu|{e['key']}", "art": "neu", "datum": erste, "link": url_for("buchungen", q=e["suche"]),
+                            "text": tr("Neue regelmäßige Zahlung seit {d}: {n}, {b} im Monat", d=lang_datum(erste), n=e["name"], b=eur(e["betrag"]))})
+            if vz < 0 and e["vorher"] and e["betrag"] > e["vorher"] and e["letzte"] >= ab:
+                out.append({"key": f"preis|{e['key']}|{e['letzte']}", "art": "preis", "datum": e["letzte"], "link": url_for("buchungen", q=e["suche"]),
+                            "text": tr("Teurer geworden: {n} kostet jetzt {b} statt {a} (+{p} %)", n=e["name"], b=eur(e["betrag"]), a=eur(e["vorher"]),
+                                       p=f"{(e['betrag'] / e['vorher'] - 1) * 100:.0f}")})
+            if vz > 0 and e["aktiv"] and e["monate"] == 1 and e["betrag"] >= 100:
+                faellig = date.fromisoformat(e["naechste"])
+                if (ref - faellig).days >= 6:
+                    out.append({"key": f"fehlt|{e['key']}|{e['naechste']}", "art": "fehlt", "datum": e["naechste"], "link": url_for("buchungen", q=e["suche"]),
+                                "text": tr("Noch nicht eingegangen: {n} ({b}) war um den {d} erwartet", n=e["name"], b=eur(e["betrag"]), d=lang_datum(e["naechste"]))})
+    # 4. Ungewöhnlich hohe Ausgabe (im Vergleich zur eigenen Kategorie im letzten Jahr)
+    je_kat = defaultdict(list)
+    jahr_ab = (ref - timedelta(days=365)).isoformat()
+    for r in rows:
+        if r["betrag"] < 0 and r["datum"] >= jahr_ab and r["kategorie"] not in ("Sparen", "Wohnen & Kredit"):
+            je_kat[r["kategorie"]].append(-r["betrag"])
+    for r in rows:
+        if r["betrag"] >= 0 or r["datum"] < ab or r["kategorie"] in ("Sparen", "Wohnen & Kredit") or len(je_kat[r["kategorie"]]) < 5:
+            continue
+        typisch = statistics.median(je_kat[r["kategorie"]])
+        if -r["betrag"] >= max(AUFF_HOCH_MIN, AUFF_HOCH_FAKTOR * typisch):
+            out.append({"key": f"hoch|{r['id']}", "art": "hoch", "datum": r["datum"], "link": link(r),
+                        "text": tr("Ungewöhnlich hoch: {b} bei {n} am {d} (sonst in „{k}“ meist um {t})", b=eur(-r["betrag"]), n=r["gegenpartei"] or "?",
+                                   d=lang_datum(r["datum"]), k=tr(r["kategorie"]), t=eur(typisch))})
+    ok = {r[0] for r in db().execute("SELECT schluessel FROM auffaellig_ok")}
+    out = [h for h in out if h["key"] not in ok]
+    out.sort(key=lambda h: h["datum"], reverse=True)
+    return out
+
+
+@app.route("/auffaellig/ok", methods=["POST"])
+def auffaellig_ok():
+    key = request.form.get("key", "")[:300]
+    if not key:
+        abort(400)
+    db().execute("INSERT OR REPLACE INTO auffaellig_ok(schluessel, text, zeit) VALUES (?,?,?)",
+                 (key, request.form.get("text", "")[:300], datetime.now().strftime("%Y-%m-%d %H:%M")))
+    db().commit()
+    if request.headers.get("X-Requested-With") == "fetch":
+        return jsonify(ok=True)
+    return redirect(request.referrer or url_for("dashboard"))
 
 
 # Steuer-Check ---------------------------------------------------------------------

@@ -267,3 +267,12 @@ NEU IN VERSION 1.8.2
   Behinderten-Pauschbetrag (z. B. GdB 50: 1.140 €), die behinderungsbedingte Fahrtkostenpauschale (ab GdB 80, GdB 70 mit G,
   oder aG/Bl/TBl/H) und Hinweise zum Arbeitsweg. Die Angaben gelten in den Folgejahren weiter, bis sie geändert werden,
   und stehen auch im CSV-Export.
+
+NEU IN VERSION 1.9.0
+- Übersicht: "Vorschau Girokonto" zeigt den voraussichtlichen Kontostand der nächsten 60 Tage ab dem letzten Import.
+  Regelmäßige Zahlungen (Gehalt, Miete, Abos, Sparraten aufs Tagesgeld) kommen zum erwarteten Termin, alles Übrige
+  als typische tägliche Ausgabe. Dazu: Stand vor dem nächsten Gehalt, tiefster Stand, Warnung wenn es ins Minus geht,
+  und die festen Termine der nächsten 30 Tage.
+- Übersicht: "Auffälligkeiten" weist auf doppelte Abbuchungen, neue regelmäßige Zahlungen, Preiserhöhungen,
+  ungewöhnlich hohe Ausgaben und ein ausbleibendes Gehalt hin. Mit "OK" verschwindet ein Hinweis dauerhaft.
+- Fix: Fixkosten zeigen Preiserhöhungen über 10 % jetzt an (vorher galt die Zahlung dann als "schwankend").

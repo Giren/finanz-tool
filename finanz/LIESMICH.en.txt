@@ -274,3 +274,12 @@ NEW IN VERSION 1.8.2
   shows the disability lump sum (e.g. GdB 50: 1,140 €), the disability-related travel cost lump sum (from GdB 80, GdB 70
   with G, or aG/Bl/TBl/H) and notes on the commute. The details carry over to following years until changed, and are
   included in the CSV export.
+
+NEW IN VERSION 1.9.0
+- Overview: "Checking account forecast" shows the expected balance for the next 60 days from the last import.
+  Recurring payments (salary, rent, subscriptions, savings transfers) land on their expected date, everything else as
+  typical daily spending. Plus: balance before the next salary, lowest balance, a warning if it goes negative, and the
+  scheduled payments of the next 30 days.
+- Overview: "Things to check" points out double charges, new recurring payments, price increases, unusually high
+  expenses and a missing salary. "OK" hides a note for good.
+- Fix: Fixed costs now show price increases above 10 % (previously the payment was then treated as "fluctuating").

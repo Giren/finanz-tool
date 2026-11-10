@@ -191,12 +191,74 @@ class Vorschau(Basis):
         self.assertIsNone(self.vorschau())
         self.assertNotIn("Vorschau Girokonto", self.text("/?modus=monat"))
 
+    def test_fixkosten_zeigen_preiserhoehung_ueber_10_prozent(self):
+        self.haushalt()
+        self.sql("UPDATE buchungen SET betrag=-14.99 WHERE gegenpartei='Streamingdienst' AND datum='2026-10-15'")
+        with A.app.test_request_context("/"):
+            f = {x["name"]: x for x in A.fixkosten_erkennen()[0]}["Streamingdienst"]
+        self.assertFalse(f["schwankend"])
+        self.assertEqual((f["betrag"], f["vorher"]), (14.99, 12.99))
+
     def test_fixkosten_unveraendert(self):
         self.haushalt()
         with A.app.test_request_context("/"):
             fix, _ = A.fixkosten_erkennen()
         self.assertEqual(sorted(f["name"] for f in fix), ["Streamingdienst", "Vermieter"])   # ohne Sparrate, ohne Gehalt
         self.assertIn("Vermieter", self.text("/fixkosten"))
+
+
+class Auffaelligkeiten(Vorschau):
+    def hinweise(self):
+        with A.app.test_request_context("/"):
+            return {h["art"]: h for h in A.auffaelligkeiten()}
+
+    def test_normaler_haushalt_ohne_hinweise(self):
+        self.haushalt()
+        self.assertEqual(self.hinweise(), {})
+
+    def test_doppelte_abbuchung(self):
+        self.haushalt()
+        self.buchung("2026-10-20", -49.99, "Wohnen & Kredit", gp="Stadtwerke")
+        self.buchung("2026-10-21", -49.99, "Wohnen & Kredit", gp="Stadtwerke")
+        self.buchung("2026-10-22", -3.5, "Lebensmittel", gp="Bäcker")
+        self.buchung("2026-10-22", -3.5, "Lebensmittel", gp="Bäcker")
+        h = self.hinweise()
+        self.assertEqual(list(h), ["doppelt"])
+        self.assertIn("Stadtwerke: zweimal 49,99 €", h["doppelt"]["text"])
+
+    def test_neues_abo_und_preiserhoehung(self):
+        self.haushalt()
+        for d in ("2026-08-30", "2026-09-29", "2026-10-28"):
+            self.buchung(d, -29.9, "Freizeit / Shopping", gp="Fitnessstudio")
+        self.sql("UPDATE buchungen SET betrag=-14.99 WHERE gegenpartei='Streamingdienst' AND datum='2026-10-15'")
+        h = self.hinweise()
+        self.assertEqual(sorted(h), ["neu", "preis"])
+        self.assertIn("Fitnessstudio, 29,90 € im Monat", h["neu"]["text"])
+        self.assertIn("Streamingdienst kostet jetzt 14,99 € statt 12,99 € (+15 %)", h["preis"]["text"])
+
+    def test_gehalt_bleibt_aus(self):
+        self.haushalt()
+        self.buchung("2026-11-08", -5.0, "Sonstiges", gp="Kiosk")
+        h = self.hinweise()
+        self.assertIn("fehlt", h)
+        self.assertIn("Arbeitgeber GmbH", h["fehlt"]["text"])
+
+    def test_ungewoehnlich_hohe_ausgabe_und_ok(self):
+        self.haushalt()
+        self.buchung("2026-10-26", -400.0, "Lebensmittel", gp="Feinkost Müller")
+        h = self.hinweise()
+        self.assertEqual(list(h), ["hoch"])
+        self.assertIn("Ungewöhnlich hoch: 400,00 € bei Feinkost Müller", h["hoch"]["text"])
+        self.assertIn("Auffälligkeiten", self.text("/?modus=monat"))
+        r = self.client.post("/auffaellig/ok", data={"key": h["hoch"]["key"]}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(r.get_json(), {"ok": True})
+        self.assertEqual(self.hinweise(), {})
+        self.assertNotIn("Auffälligkeiten", self.text("/?modus=monat"))
+
+    def test_erster_import_meldet_nicht_alles_als_neu(self):
+        for d in ("2026-08-30", "2026-09-29", "2026-10-28"):
+            self.buchung(d, -29.9, "Freizeit / Shopping", gp="Fitnessstudio")
+        self.assertEqual(self.hinweise(), {})
 
 
 DKB_CSV = """"Girokonto";"DE89370400440532013000"
@@ -458,7 +520,10 @@ class Uebersetzung(unittest.TestCase):
                "Sie zählen zusätzlich zum Behinderten-Pauschbetrag.", "Behinderten-Pauschbetrag", "Behinderungsbedingte Fahrtkostenpauschale",
                "Feststellungsbescheid bzw. Schwerbehindertenausweis (GdB und Merkzeichen)", "Person",
                "Arbeitsweg: statt Entfernungspauschale die tatsächlichen Kosten oder pauschal 0,30 € je gefahrenem Kilometer (Hin- und Rückweg).",
-               "Schwerbehindert: Krankheitskosten zählen zusätzlich zum Pauschbetrag."]
+               "Schwerbehindert: Krankheitskosten zählen zusätzlich zum Pauschbetrag.",
+               "Doppelt abgebucht? {n}: zweimal {b} ({a} und {c})", "Neue regelmäßige Zahlung seit {d}: {n}, {b} im Monat",
+               "Teurer geworden: {n} kostet jetzt {b} statt {a} (+{p} %)", "Noch nicht eingegangen: {n} ({b}) war um den {d} erwartet",
+               "Ungewöhnlich hoch: {b} bei {n} am {d} (sonst in „{k}“ meist um {t})"]
         self.assertEqual([t for t in texte if t not in en], [])
 
 
