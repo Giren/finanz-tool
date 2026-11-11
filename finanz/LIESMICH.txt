@@ -310,3 +310,10 @@ NEU IN VERSION 1.9.5
   das eingeplante Gehalt nicht mehr an.
 - Große Beträge, die bei derselben Gegenpartei in mindestens 3 Monaten vorkommen (z. B. Überweisung vom Partner ohne
   festen Termin), gelten nicht mehr als einmalig.
+
+NEU IN VERSION 1.9.6
+- Vorschau Girokonto: "Alles Übrige" wird jetzt über ganze Gehaltszyklen berechnet (Gehaltseingang bis Tag vor dem
+  nächsten, bis zu 6 Zyklen, Durchschnitt) statt über starre 30-Tage-Zeiträume ab dem Import mit Median. Die starren
+  Zeiträume passten nicht zum Gehaltsrhythmus und haben die übrigen Ausgaben zu hoch angesetzt.
+- Monatsbilanz: Beim Vergleich mit dem echten Verlauf steht jetzt auch, was regelmäßig tatsächlich ein- und ausging,
+  verglichen mit dem Eingeplanten (z. B. Urlaubsgeld).

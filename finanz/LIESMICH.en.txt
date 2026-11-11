@@ -315,3 +315,10 @@ NEW IN VERSION 1.9.5
   the planned salary.
 - Large amounts that occur with the same counterparty in at least 3 months (e.g. a transfer from a partner without a
   fixed date) no longer count as one-off.
+
+NEW IN VERSION 1.9.6
+- Checking account forecast: "Everything else" is now calculated over whole salary cycles (salary until the day before
+  the next, up to 6 cycles, average) instead of fixed 30-day periods from the import with the median. The fixed periods
+  did not match the salary rhythm and put the other spending too high.
+- Monthly balance: The comparison with the actual development now also shows what recurring income and payments
+  actually came, compared with what is planned (e.g. holiday bonus).

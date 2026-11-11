@@ -219,8 +219,9 @@ class Vorschau(Basis):
             self.buchung(rein, betrag, "Sparen", gp="Ich Tagesgeld")
         v = self.vorschau()
         self.assertAlmostEqual(v["pro_tag"], ohne, places=2)
-        self.assertEqual(len(v["bloecke"]), 4)        # Juli–Oktober: vier volle 30-Tage-Zeiträume
-        self.assertTrue(all(b["ein"] > 0 for b in v["bloecke"][1:]))
+        self.assertEqual(len(v["bloecke"]), 3)        # Gehaltszyklen Juli, August, September (Oktober läuft noch)
+        self.assertEqual(v["bilanz"]["rechenart"], "zyklen")
+        self.assertEqual(sum(b["ein"] for b in v["bloecke"]), 500.0 + 700.0)   # Rückholungen Aug. und Sep. zählen mit
         self.assertIn("so wird gerechnet", self.text("/?modus=monat"))
 
     def test_autokauf_verzerrt_die_vorschau_nicht(self):
@@ -233,7 +234,6 @@ class Vorschau(Basis):
         self.assertAlmostEqual(v["pro_tag"], ohne, places=2)
         einmalig = [e["name"] for b in v["bloecke"] for e in b["einmalig"]]
         self.assertEqual(sorted(einmalig), ["Autohaus Schmidt", "Ich Tagesgeld", "Reisebüro", "Zulassung und Zubehör"])   # Urlaub 2.000 € auch
-        self.assertTrue(any(b["mitte"] for b in v["bloecke"]))
         t = self.text("/?modus=monat")
         self.assertIn("ausgeklammert:", t)
         self.assertIn("Autohaus Schmidt", t)
@@ -272,6 +272,29 @@ class Vorschau(Basis):
         self.sql("UPDATE buchungen SET betrag=-3500 WHERE gegenpartei='Vermieter' AND datum='2026-10-03'")
         b = self.vorschau()["bilanz"]
         self.assertTrue(b["abweichung"], b)
+
+    def test_gehalt_am_monatsende_alltag_und_urlaubsgeld(self):
+        """Typischer Haushalt: Gehalt am Monatsende, Urlaubsgeld einmal, Alltag mit wechselnden Beträgen.
+        Die Vorschau muss pro Monat zum echten Verlauf ohne das Urlaubsgeld passen."""
+        import random
+        zufall = random.Random(7)
+        for m, ende in (("05", 29), ("06", 30), ("07", 31), ("08", 29), ("09", 30), ("10", 30)):
+            self.buchung(f"2026-{m}-{ende}", 3000.0 + (600.0 if m == "06" else 0.0), "Gehalt", gp="Muster GmbH")
+            self.buchung(f"2026-{int(m) % 12 + 1:02d}-01", -1000.0, "Wohnen & Kredit", gp="Wohnung")
+            self.buchung(f"2026-{int(m) % 12 + 1:02d}-02", -500.0, "Sparen", gp="Tagesgeld")
+            self.buchung(f"2026-{int(m) % 12 + 1:02d}-15", -45.0, "Versicherung & Gebühren", gp="Versicherung")
+        tag = date(2026, 5, 1)
+        while tag <= date(2026, 11, 9):
+            self.buchung(tag.isoformat(), -round(zufall.uniform(15, 140), 2), "Lebensmittel", gp=f"Laden {zufall.randint(1, 30)}")
+            tag += timedelta(days=2)
+        self.saldo("2026-11-09", 1000.0)
+        v = self.vorschau(heute=date(2026, 11, 9))
+        b = v["bilanz"]
+        self.assertEqual(b["rechenart"], "zyklen")
+        self.assertAlmostEqual(b["summe_ein"], 3000.0, places=2)                 # ohne Urlaubsgeld
+        # Vorschau pro Monat = echter Verlauf ohne Urlaubsgeld (600 € auf die Zyklen verteilt)
+        self.assertAlmostEqual(b["ergebnis"], b["tats"]["ohne"] - 600.0 / b["tats"]["monate"], delta=1.0)
+        self.assertAlmostEqual(b["tats"]["ein"], 3000.0 + 600.0 / b["tats"]["monate"], delta=0.01)
 
     def test_warnung_wenn_es_ins_minus_geht(self):
         self.haushalt(saldo_ende=-1500.0, miete=2900.0)

@@ -2245,46 +2245,58 @@ def prognose(tage=VORSCHAU_TAGE, heute=None):
 
     def ist_einmalig(r):
         return r["id"] not in ids and abs(r["betrag"]) >= VORSCHAU_EINMALIG and len(gross_monate[(gp_norm(r["gegenpartei"]), r["betrag"] > 0)]) < 3
-    bloecke = []
-    for k in range(VORSCHAU_BLOECKE):
-        bis_, von_ = ref - timedelta(days=30 * k), ref - timedelta(days=30 * (k + 1))
-        if von_ < date.fromisoformat(rows[0]["datum"]) - timedelta(days=1):
-            break
-        teil = [r for r in rows if r["id"] not in ids and von_.isoformat() < r["datum"] <= bis_.isoformat()]
+    def zeitraum(von, bis_ohne):
+        """Übrige Buchungen von `von` bis vor `bis_ohne`: Abgänge, Eingänge, Saldo, ausgeklammerte Einmal-Beträge."""
+        teil = [r for r in rows if r["id"] not in ids and von <= r["datum"] < bis_ohne]
         einmalig = [r for r in teil if ist_einmalig(r)]
         normal = [r for r in teil if not ist_einmalig(r)]
-        bloecke.append({"von": (von_ + timedelta(days=1)).isoformat(), "bis": bis_.isoformat(),
-                        "aus": sum(-r["betrag"] for r in normal if r["betrag"] < 0), "ein": sum(r["betrag"] for r in normal if r["betrag"] > 0),
-                        "einmalig": [{"datum": r["datum"], "name": (r["gegenpartei"] or r["zweck"] or "?")[:40], "betrag": r["betrag"]}
-                                     for r in sorted(einmalig, key=lambda r: r["datum"])]})
-    for b in bloecke:
-        b["netto"] = b["aus"] - b["ein"]
-    pro_tag = statistics.median([b["netto"] for b in bloecke]) / 30 if bloecke else 0.0
-    werte = sorted(b["netto"] for b in bloecke)
-    mittlere = set(werte[(len(werte) - 1) // 2: len(werte) // 2 + 1])    # einer, bei gerader Anzahl die zwei mittleren
-    for b in bloecke:
-        b["mitte"] = b["netto"] in mittlere
-    # Monatsbilanz: womit die Vorschau pro Monat rechnet, verglichen mit dem echten Verlauf
+        aus, ein = sum(-r["betrag"] for r in normal if r["betrag"] < 0), sum(r["betrag"] for r in normal if r["betrag"] > 0)
+        return {"von": von, "bis": (date.fromisoformat(bis_ohne) - timedelta(days=1)).isoformat(),
+                "tage": (date.fromisoformat(bis_ohne) - date.fromisoformat(von)).days, "aus": aus, "ein": ein, "netto": aus - ein,
+                "mitte": False, "einmalig": [{"datum": r["datum"], "name": (r["gegenpartei"] or r["zweck"] or "?")[:40], "betrag": r["betrag"]}
+                                             for r in sorted(einmalig, key=lambda r: r["datum"])]}
+
+    # Alles Übrige: Durchschnitt über ganze Zyklen des größten regelmäßigen Eingangs (Gehalt bis Tag vor dem nächsten
+    # Gehalt, bis zu 6 Zyklen). So liegt in jedem Zeitraum genau ein Monat, unabhängig vom Gehaltstermin.
+    # Ohne erkennbaren Gehaltsrhythmus: Median der letzten 30-Tage-Zeiträume ab dem Import.
+    haupt = max((e for v, e in regelmaessig if v > 0 and e["monate"] == 1), key=lambda e: e["betrag"], default=None)
+    termine_h = sorted({r["datum"] for r in rows if r["id"] in set(haupt["ids"])})[-(VORSCHAU_BLOECKE + 1):] if haupt else []
+    if len(termine_h) >= 3:
+        rechenart = "zyklen"
+        bloecke = [zeitraum(x, y) for x, y in zip(termine_h, termine_h[1:])]
+        uebrig_monat = statistics.mean(b["netto"] for b in bloecke)
+        pro_tag = sum(b["netto"] for b in bloecke) / sum(b["tage"] for b in bloecke)
+    else:
+        rechenart = "bloecke"
+        bloecke = []
+        for k in range(VORSCHAU_BLOECKE):
+            bis_, von_ = ref - timedelta(days=30 * k), ref - timedelta(days=30 * (k + 1))
+            if von_ < date.fromisoformat(rows[0]["datum"]) - timedelta(days=1):
+                break
+            bloecke.append(zeitraum((von_ + timedelta(days=1)).isoformat(), (bis_ + timedelta(days=1)).isoformat()))
+        pro_tag = statistics.median([b["netto"] for b in bloecke]) / 30 if bloecke else 0.0
+        uebrig_monat = pro_tag * 30
+        werte = sorted(b["netto"] for b in bloecke)
+        mittlere = set(werte[(len(werte) - 1) // 2: len(werte) // 2 + 1])    # einer, bei gerader Anzahl die zwei mittleren
+        for b in bloecke:
+            b["mitte"] = b["netto"] in mittlere
+    # Monatsbilanz: womit die Vorschau pro Monat rechnet, verglichen mit dem echten Verlauf über dieselben Zyklen
     def posten(vz):
         return sorted(({"name": e["name"], "kat": e["kat"], "rhythmus": e["rhythmus"],
                         "monat": (e["mittel"] if e["schwankend"] else e["betrag"]) / e["monate"]} for v, e in regelmaessig if v == vz),
                       key=lambda x: -x["monat"])
     ein_posten, aus_posten = posten(1), posten(-1)
-    # Tatsächlich: über ganze Zyklen des größten regelmäßigen Eingangs (Gehalt bis Tag vor dem nächsten Gehalt),
-    # damit in jedem Zyklus genau ein Gehalt und eine Miete liegen; bis zu 6 Zyklen
     tats = None
-    haupt = max((e for v, e in regelmaessig if v > 0 and e["monate"] == 1), key=lambda e: e["betrag"], default=None)
-    if haupt:
-        hid = set(haupt["ids"])
-        termine_h = sorted({r["datum"] for r in rows if r["id"] in hid})[-7:]
-        if len(termine_h) >= 3:
-            im = [r for r in rows if termine_h[0] <= r["datum"] < termine_h[-1]]
-            zyklen = len(termine_h) - 1
-            einmal = sum(r["betrag"] for r in im if ist_einmalig(r))
-            roh = sum(r["betrag"] for r in im)
-            tats = {"monate": zyklen, "von": termine_h[0], "bis": termine_h[-1], "roh": roh / zyklen, "ohne": (roh - einmal) / zyklen, "einmal": einmal}
+    if rechenart == "zyklen":
+        im = [r for r in rows if termine_h[0] <= r["datum"] < termine_h[-1]]
+        zyklen = len(termine_h) - 1
+        einmal = sum(r["betrag"] for r in im if ist_einmalig(r))
+        roh = sum(r["betrag"] for r in im)
+        tats = {"monate": zyklen, "von": termine_h[0], "bis": termine_h[-1], "roh": roh / zyklen, "ohne": (roh - einmal) / zyklen, "einmal": einmal,
+                "ein": sum(r["betrag"] for r in im if r["id"] in ids and r["betrag"] > 0) / zyklen,
+                "aus": sum(-r["betrag"] for r in im if r["id"] in ids and r["betrag"] < 0) / zyklen}
     bilanz = {"ein": ein_posten, "aus": aus_posten, "summe_ein": sum(p["monat"] for p in ein_posten),
-              "summe_aus": sum(p["monat"] for p in aus_posten), "uebrig": pro_tag * 30, "tats": tats}
+              "summe_aus": sum(p["monat"] for p in aus_posten), "uebrig": uebrig_monat, "tats": tats, "rechenart": rechenart}
     bilanz["ergebnis"] = bilanz["summe_ein"] - bilanz["summe_aus"] - bilanz["uebrig"]
     bilanz["abweichung"] = bool(tats) and abs(bilanz["ergebnis"] - tats["ohne"]) > max(150.0, 0.05 * bilanz["summe_ein"])
     # Tagesverlauf

@@ -71,7 +71,7 @@
   {% set bz = vorschau.bilanz %}
   <details style="margin-top:6px" {{ 'open' if bz.abweichung }}>
     <summary style="cursor:pointer" class="muted">{{ _("Monatsbilanz der Vorschau: {b} pro Monat", b=(('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur))) }}</summary>
-    {% if bz.abweichung %}<div class="warn" style="margin-top:6px">{{ _("Die Vorschau rechnet mit {v} pro Monat, euer Girokonto hat sich in den letzten {n} Monaten aber um {t} pro Monat verändert (ohne Einmaliges). Prüfe unten, ob ein regelmäßiger Eingang fehlt oder ein Abgang nicht (mehr) stimmt.", v=(('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur)), n=bz.tats.monate, t=(('+' if bz.tats.ohne > 0.005 else '') ~ (bz.tats.ohne|eur))) }}</div>{% endif %}
+    {% if bz.abweichung %}<div class="warn" style="margin-top:6px">{{ _("Die Vorschau rechnet mit {v} pro Monat, euer Girokonto hat sich in den letzten {n} Monaten aber um {t} pro Monat verändert (ohne Einmaliges). Der Unterschied kommt von den regelmäßigen Zahlungen: unten steht, was tatsächlich kam und was eingeplant ist (z. B. Urlaubsgeld oder eine geänderte Sparrate).", v=(('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur)), n=bz.tats.monate, t=(('+' if bz.tats.ohne > 0.005 else '') ~ (bz.tats.ohne|eur))) }}</div>{% endif %}
     <table style="margin-top:6px">
       <tr class="sub"><td colspan="3">{{ _("Regelmäßige Eingänge") }}</td><td class="r pos"><b>+{{ bz.summe_ein|eur }}</b></td></tr>
       {% for p in bz.ein %}<tr><td>{{ p.name }}</td><td class="muted">{{ p.kat|kat }}</td><td class="muted">{{ tr(p.rhythmus) }}</td><td class="r">+{{ p.monat|eur }}</td></tr>{% else %}<tr><td colspan="4" class="muted">{{ _("Keine erkannt.") }}</td></tr>{% endfor %}
@@ -80,13 +80,16 @@
       <tr class="sub"><td colspan="3">{{ _("Alles Übrige (siehe unten)") }}</td><td class="r"><b>{{ ('−' if bz.uebrig >= 0 else '+') }}{{ bz.uebrig|abs|eur }}</b></td></tr>
       <tr><td colspan="3"><b>{{ _("= Vorschau pro Monat") }}</b></td><td class="r {{ 'neg' if bz.ergebnis < 0 else 'pos' }}"><b>{{ ('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur) }}</b></td></tr>
       {% if bz.tats %}<tr><td colspan="3">{{ _("Zum Vergleich: tatsächlich in den letzten {n} Monaten (ohne Einmaliges)", n=bz.tats.monate) }}</td><td class="r"><b>{{ ('+' if bz.tats.ohne > 0.005 else '') ~ (bz.tats.ohne|eur) }}</b></td></tr>
+      <tr><td colspan="3" class="muted">{{ _("davon regelmäßige Eingänge tatsächlich (eingeplant {b})", b=bz.summe_ein|eur) }}</td><td class="r muted">+{{ bz.tats.ein|eur }}</td></tr>
+      <tr><td colspan="3" class="muted">{{ _("davon regelmäßige Abgänge tatsächlich (eingeplant {b})", b=bz.summe_aus|eur) }}</td><td class="r muted">−{{ bz.tats.aus|eur }}</td></tr>
       <tr><td colspan="3" class="muted">{{ _("mit Einmaligem") }}</td><td class="r muted">{{ ('+' if bz.tats.roh > 0.005 else '') ~ (bz.tats.roh|eur) }}</td></tr>{% endif %}
     </table>
     <p class="muted" style="font-size:12px;margin:6px 0 0">{{ _("Beträge pro Monat umgerechnet (vierteljährliche Zahlungen also ein Drittel). Ist hier etwas falsch, etwa eine Zahlung, die es nicht mehr gibt: unter Fixkosten ausblenden.") }}</p>
   </details>
   <details style="margin-top:6px">
     <summary style="cursor:pointer" class="muted">{{ _("Alles Übrige: täglich etwa {b}", b=vorschau.pro_tag|eur) if vorschau.pro_tag >= 0 else _("Alles Übrige: täglich etwa {b} mehr", b=(-vorschau.pro_tag)|eur) }} · {{ _("so wird gerechnet") }}</summary>
-    <p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Einzelbuchungen ab {g} gelten als einmalig und zählen nicht. Von den letzten bis zu sechs 30-Tage-Zeiträumen zählt der mittlere (Median, markiert), geteilt durch 30.", g=1000|eur) }}</p>
+    {% if vorschau.bilanz.rechenart == 'zyklen' %}<p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Einzelbuchungen ab {g} gelten als einmalig und zählen nicht. Gerechnet wird über die letzten ganzen Gehaltszyklen (Gehaltseingang bis Tag vor dem nächsten), davon der Durchschnitt.", g=1000|eur) }}</p>
+    {% else %}<p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Einzelbuchungen ab {g} gelten als einmalig und zählen nicht. Von den letzten bis zu sechs 30-Tage-Zeiträumen zählt der mittlere (Median, markiert), geteilt durch 30.", g=1000|eur) }}</p>{% endif %}
     <table>
       <tr><th>{{ _("Zeitraum") }}</th><th class="r">{{ _("Abgänge") }}</th><th class="r">{{ _("Eingänge") }}</th><th class="r">{{ _("Saldo") }}</th></tr>
       {% for b in vorschau.bloecke %}<tr{% if b.mitte %} style="background:var(--bg)"{% endif %}><td><a href="{{ url_for('buchungen', von=b.von, bis=b.bis, typ='giro') }}">{{ lang_datum(b.von) }} – {{ lang_datum(b.bis) }}</a>{% if b.mitte %} <span class="tag" style="font-size:11px">{{ _("zählt") }}</span>{% endif %}
