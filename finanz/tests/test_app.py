@@ -190,6 +190,21 @@ class Vorschau(Basis):
         self.assertEqual(v["punkte"][0]["datum"], "2026-11-11")
         self.assertEqual(v["ende"]["datum"], "2027-01-10")
 
+    def test_bisheriger_verlauf_taeglich_mit_buchungen(self):
+        self.haushalt()
+        v = self.vorschau()
+        self.assertEqual(len(v["ist"]), 31)
+        self.assertEqual(v["ist"][-1]["datum"], "2026-10-28")
+        with A.app.test_request_context("/"):
+            for p in v["ist"]:
+                self.assertAlmostEqual(p["saldo"], A.saldo_am(GIRO, p["datum"]), places=2, msg=p["datum"])
+        tag = {p["datum"]: p for p in v["ist"]}
+        self.assertIn("Arbeitgeber GmbH +3.000,00 €", tag["2026-10-01"]["info"])
+        self.assertEqual(tag["2026-10-05"]["info"], [])                      # nur Einkauf unter 50 €
+        vor = {p["datum"]: p for p in v["punkte"]}
+        self.assertIn("Arbeitgeber GmbH +3.000,00 €", vor["2026-11-01"]["info"])
+        self.assertIn("Vermieter -1.200,00 €", vor["2026-11-03"]["info"])
+
     def test_zu_alter_import_wird_nicht_hochgerechnet(self):
         self.haushalt()
         v = self.vorschau(heute=date(2027, 3, 1))

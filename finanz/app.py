@@ -2245,22 +2245,32 @@ def prognose(tage=VORSCHAU_TAGE, heute=None):
         b["netto"] = b["aus"] - b["ein"]
     pro_tag = statistics.median([b["netto"] for b in bloecke]) / 30 if bloecke else 0.0
     # Tagesverlauf
-    je_tag = defaultdict(float)
+    je_tag, je_tag_info = defaultdict(float), defaultdict(list)
     for t in termine:
         je_tag[t["datum"]] += t["betrag"]
+        je_tag_info[t["datum"]].append(f"{t['name'][:30]} {'+' if t['betrag'] > 0 else ''}{eur(t['betrag'])}")
     punkte, stand = [{"datum": ref.isoformat(), "saldo": round(start, 2)}], start
     for n in range(1, versatz + tage + 1):
         d = (ref + timedelta(days=n)).isoformat()
         stand += je_tag.get(d, 0.0) - pro_tag
-        punkte.append({"datum": d, "saldo": round(stand, 2)})
+        punkte.append({"datum": d, "saldo": round(stand, 2), "info": je_tag_info.get(d, [])})
     seit_import, punkte = punkte[:versatz + 1], punkte[versatz:]     # ref..heute geschätzt, ab heute Vorschau
     tiefst = min(((p["saldo"], p["datum"]) for p in punkte), key=lambda x: x[0])
-    ist = []
-    for n in range(30, 0, -3):
+    # Bisheriger Verlauf, Tag für Tag vom Stand beim Import zurückgerechnet (mit den größeren Buchungen des Tages)
+    an_tag = defaultdict(list)
+    for r in rows:
+        if r["datum"] > (ref - timedelta(days=31)).isoformat():
+            an_tag[r["datum"]].append(r)
+
+    def info(d):
+        gross = sorted((r for r in an_tag.get(d, []) if abs(r["betrag"]) >= 50), key=lambda r: -abs(r["betrag"]))
+        return [f"{(r['gegenpartei'] or r['zweck'] or '?')[:30]} {'+' if r['betrag'] > 0 else ''}{eur(r['betrag'])}" for r in gross[:4]]
+    ist, stand = [], start
+    for n in range(0, 31):
         d = (ref - timedelta(days=n)).isoformat()
-        werte = [saldo_am(k, d) for k in konten]
-        ist.append({"datum": d, "saldo": round(sum(werte), 2)})
-    ist.append(seit_import[0])
+        ist.append({"datum": d, "saldo": round(stand, 2), "info": info(d)})
+        stand -= sum(r["betrag"] for r in an_tag.get(d, []))
+    ist.reverse()
     # Bis zum nächsten Gehalt (größter regelmäßiger Eingang)
     eingaenge = [t for t in termine if t["betrag"] > 0 and t["datum"] > heute.isoformat()]
     gehalt = next((t for t in eingaenge if t["kat"] == "Gehalt"), None) or (max(eingaenge, key=lambda t: t["betrag"]) if eingaenge else None)

@@ -181,9 +181,10 @@ function linienZeichnen(host, serien, hoehe, opts = {}) {
     let html = `<div style="margin-bottom:4px"><b>${new Date(d).toLocaleDateString("de-DE")}</b></div>`;
     serien.forEach((s, k) => {
       const vor = s.punkte.filter(p => p.datum <= d), p = vor[vor.length - 1];
-      if (p) {
+      if (p && !(s.ohnePunkte && p.datum !== d)) {   // tägliche Linien: nur zeigen, wo sie an diesem Tag einen Wert haben
         marker[k].setAttribute("cx", X(p.datum)); marker[k].setAttribute("cy", Y(p.saldo)); marker[k].setAttribute("opacity", 1);
         html += tipZeile(s.farbe, s.name, fmt2(p.saldo));
+        if (p.info && p.info.length && p.datum === d) html += p.info.map(x => `<div class="muted" style="font-size:12px;padding-left:18px">${esc(x)}</div>`).join("");
       } else marker[k].setAttribute("opacity", 0);
     });
     tipShow(e, html);

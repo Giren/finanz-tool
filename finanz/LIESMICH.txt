@@ -289,3 +289,9 @@ NEU IN VERSION 1.9.2
   gebucht, dazu die üblichen täglichen Ausgaben. Kennzahlen und Termine beziehen sich auf heute, im Diagramm markiert
   eine Linie den heutigen Tag. Neu: "Heute (geschätzt)". Liegt der letzte Import mehr als 90 Tage zurück, wird nicht
   mehr hochgerechnet.
+
+NEU IN VERSION 1.9.3
+- Vorschau Girokonto: Der bisherige Verlauf hat jetzt einen Punkt pro Tag (vorher nur alle 3 Tage, dadurch wirkte z. B.
+  der Höchststand nach dem Gehalt zu niedrig).
+- Tooltip im Diagramm zeigt, was an dem Tag passiert: im Verlauf die Buchungen ab 50 €, in der Vorschau die
+  eingeplanten festen Termine.

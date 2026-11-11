@@ -295,3 +295,9 @@ NEW IN VERSION 1.9.2
 - The checking account forecast now continues up to today without a new import: scheduled payments since the last
   import count as booked, plus the usual daily spending. Figures and payments refer to today, and a line marks today
   in the chart. New: "Today (estimated)". If the last import is more than 90 days old, it no longer extrapolates.
+
+NEW IN VERSION 1.9.3
+- Checking account forecast: The history now has one point per day (previously every 3 days, which made e.g. the peak
+  after the salary look too low).
+- The chart tooltip shows what happens on that day: transactions from 50 € in the history, scheduled payments in the
+  forecast.
