@@ -295,3 +295,9 @@ NEU IN VERSION 1.9.3
   der Höchststand nach dem Gehalt zu niedrig).
 - Tooltip im Diagramm zeigt, was an dem Tag passiert: im Verlauf die Buchungen ab 50 €, in der Vorschau die
   eingeplanten festen Termine.
+
+NEU IN VERSION 1.9.4
+- Vorschau Girokonto: Unregelmäßige Einzelbuchungen ab 1.000 € (z. B. Autokauf und das Geld dafür vom Tagesgeld)
+  gelten als einmalig und fließen nicht mehr in den Tagesbetrag ein. Die Aufschlüsselung zeigt sie als "ausgeklammert".
+- Berücksichtigt werden jetzt bis zu sechs 30-Tage-Zeiträume (soweit Daten da sind), davon der Median; der zählende
+  Zeitraum ist markiert.

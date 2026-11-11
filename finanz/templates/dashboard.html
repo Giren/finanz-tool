@@ -70,10 +70,11 @@
   </details>
   <details style="margin-top:6px">
     <summary style="cursor:pointer" class="muted">{{ _("Alles Übrige: täglich etwa {b}", b=vorschau.pro_tag|eur) if vorschau.pro_tag >= 0 else _("Alles Übrige: täglich etwa {b} mehr", b=(-vorschau.pro_tag)|eur) }} · {{ _("so wird gerechnet") }}</summary>
-    <p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Davon der mittlere der letzten drei 30-Tage-Zeiträume (Median), damit ein einzelner teurer Monat nicht durchschlägt, geteilt durch 30.") }}</p>
+    <p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Einzelbuchungen ab {g} gelten als einmalig und zählen nicht. Von den letzten bis zu sechs 30-Tage-Zeiträumen zählt der mittlere (Median, markiert), geteilt durch 30.", g=1000|eur) }}</p>
     <table>
       <tr><th>{{ _("Zeitraum") }}</th><th class="r">{{ _("Abgänge") }}</th><th class="r">{{ _("Eingänge") }}</th><th class="r">{{ _("Saldo") }}</th></tr>
-      {% for b in vorschau.bloecke %}<tr><td><a href="{{ url_for('buchungen', von=b.von, bis=b.bis, typ='giro') }}">{{ lang_datum(b.von) }} – {{ lang_datum(b.bis) }}</a></td>
+      {% for b in vorschau.bloecke %}<tr{% if b.mitte %} style="background:var(--bg)"{% endif %}><td><a href="{{ url_for('buchungen', von=b.von, bis=b.bis, typ='giro') }}">{{ lang_datum(b.von) }} – {{ lang_datum(b.bis) }}</a>{% if b.mitte %} <span class="tag" style="font-size:11px">{{ _("zählt") }}</span>{% endif %}
+        {% for e in b.einmalig %}<br><span class="muted" style="font-size:12px">{{ _("ausgeklammert:") }} {{ lang_datum(e.datum) }} {{ e.name }} {{ e.betrag|eur }}</span>{% endfor %}</td>
         <td class="r">{{ b.aus|eur }}</td><td class="r">{{ b.ein|eur }}</td><td class="r"><b>{{ (-b.netto)|eur }}</b></td></tr>{% endfor %}
     </table>
   </details>

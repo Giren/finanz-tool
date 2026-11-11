@@ -2179,9 +2179,11 @@ def fix_ausblenden():
 # Start = Kontostand am letzten Buchungstag. Regelmäßige Zahlungen (Gehalt, Miete, Daueraufträge, auch aufs Tagesgeld)
 # kommen zu ihrem erwarteten Termin; alles Übrige wird als gleichmäßige tägliche Veränderung angenommen:
 # Saldo aller übrigen Buchungen des Girokontos (Abgänge UND Eingänge, also auch Geld vom Tagesgeld zurück, Ausgleich,
-# Erstattungen), Median der letzten drei 30-Tage-Zeiträume, damit ein einmaliger Urlaub die Vorschau nicht verzerrt.
+# Erstattungen) ohne einmalige große Beträge, Median der letzten bis zu sechs 30-Tage-Zeiträume.
 VORSCHAU_TAGE = 60
 VORSCHAU_MAX_ALT = 90     # liegt der letzte Import länger zurück, wird nicht bis heute hochgerechnet (zu unsicher)
+VORSCHAU_BLOECKE = 6      # bis zu sechs 30-Tage-Zeiträume (soweit Daten da sind), davon der Median
+VORSCHAU_EINMALIG = 1000  # unregelmäßige Einzelbuchungen ab diesem Betrag gelten als Einmal-Ereignis
 
 
 def prognose(tage=VORSCHAU_TAGE, heute=None):
@@ -2232,18 +2234,27 @@ def prognose(tage=VORSCHAU_TAGE, heute=None):
                 d = ref + timedelta(days=1)   # knapp überfällig: kommt vermutlich gleich
             termine.append({"datum": d.isoformat(), "betrag": betrag, "name": e["name"], "kat": e["kat"]})
     termine.sort(key=lambda t: (t["datum"], t["betrag"]))
-    # Übrige Buchungen pro Tag: Abgänge minus Eingänge, die zu keiner regelmäßigen Zahlung gehören
+    # Übrige Buchungen pro Tag: Abgänge minus Eingänge, die zu keiner regelmäßigen Zahlung gehören.
+    # Einzelne große Beträge (Autokauf, Geld dafür vom Tagesgeld …) sind Einmal-Ereignisse und werden ausgeklammert.
     bloecke = []
-    for k in range(3):
+    for k in range(VORSCHAU_BLOECKE):
         bis_, von_ = ref - timedelta(days=30 * k), ref - timedelta(days=30 * (k + 1))
         if von_ < date.fromisoformat(rows[0]["datum"]) - timedelta(days=1):
             break
         teil = [r for r in rows if r["id"] not in ids and von_.isoformat() < r["datum"] <= bis_.isoformat()]
+        einmalig = [r for r in teil if abs(r["betrag"]) >= VORSCHAU_EINMALIG]
+        normal = [r for r in teil if abs(r["betrag"]) < VORSCHAU_EINMALIG]
         bloecke.append({"von": (von_ + timedelta(days=1)).isoformat(), "bis": bis_.isoformat(),
-                        "aus": sum(-r["betrag"] for r in teil if r["betrag"] < 0), "ein": sum(r["betrag"] for r in teil if r["betrag"] > 0)})
+                        "aus": sum(-r["betrag"] for r in normal if r["betrag"] < 0), "ein": sum(r["betrag"] for r in normal if r["betrag"] > 0),
+                        "einmalig": [{"datum": r["datum"], "name": (r["gegenpartei"] or r["zweck"] or "?")[:40], "betrag": r["betrag"]}
+                                     for r in sorted(einmalig, key=lambda r: r["datum"])]})
     for b in bloecke:
         b["netto"] = b["aus"] - b["ein"]
     pro_tag = statistics.median([b["netto"] for b in bloecke]) / 30 if bloecke else 0.0
+    werte = sorted(b["netto"] for b in bloecke)
+    mittlere = set(werte[(len(werte) - 1) // 2: len(werte) // 2 + 1])    # einer, bei gerader Anzahl die zwei mittleren
+    for b in bloecke:
+        b["mitte"] = b["netto"] in mittlere
     # Tagesverlauf
     je_tag, je_tag_info = defaultdict(float), defaultdict(list)
     for t in termine:

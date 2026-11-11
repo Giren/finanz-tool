@@ -301,3 +301,8 @@ NEW IN VERSION 1.9.3
   after the salary look too low).
 - The chart tooltip shows what happens on that day: transactions from 50 € in the history, scheduled payments in the
   forecast.
+
+NEW IN VERSION 1.9.4
+- Checking account forecast: Irregular single transactions from 1,000 € (e.g. a car purchase and the money for it from
+  savings) count as one-off and no longer affect the daily amount. The breakdown lists them as "left out".
+- Up to six 30-day periods are now used (as far as data exists), of which the median; the period that counts is marked.

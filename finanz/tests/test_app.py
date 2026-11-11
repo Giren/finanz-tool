@@ -219,9 +219,24 @@ class Vorschau(Basis):
             self.buchung(rein, betrag, "Sparen", gp="Ich Tagesgeld")
         v = self.vorschau()
         self.assertAlmostEqual(v["pro_tag"], ohne, places=2)
-        self.assertEqual(len(v["bloecke"]), 3)
-        self.assertTrue(all(b["ein"] > 0 for b in v["bloecke"]))
+        self.assertEqual(len(v["bloecke"]), 4)        # Juli–Oktober: vier volle 30-Tage-Zeiträume
+        self.assertTrue(all(b["ein"] > 0 for b in v["bloecke"][1:]))
         self.assertIn("so wird gerechnet", self.text("/?modus=monat"))
+
+    def test_autokauf_verzerrt_die_vorschau_nicht(self):
+        self.haushalt()
+        ohne = self.vorschau()["pro_tag"]
+        self.buchung("2026-08-10", 20000.0, "Sparen", gp="Ich Tagesgeld")        # Geld für das Auto vom Tagesgeld
+        self.buchung("2026-09-12", -20000.0, "Mobilität", gp="Autohaus Schmidt")  # Zahlung im nächsten Zeitraum
+        self.buchung("2026-09-20", -1500.0, "Mobilität", gp="Zulassung und Zubehör")
+        v = self.vorschau()
+        self.assertAlmostEqual(v["pro_tag"], ohne, places=2)
+        einmalig = [e["name"] for b in v["bloecke"] for e in b["einmalig"]]
+        self.assertEqual(sorted(einmalig), ["Autohaus Schmidt", "Ich Tagesgeld", "Reisebüro", "Zulassung und Zubehör"])   # Urlaub 2.000 € auch
+        self.assertTrue(any(b["mitte"] for b in v["bloecke"]))
+        t = self.text("/?modus=monat")
+        self.assertIn("ausgeklammert:", t)
+        self.assertIn("Autohaus Schmidt", t)
 
     def test_warnung_wenn_es_ins_minus_geht(self):
         self.haushalt(saldo_ende=-1500.0, miete=2900.0)
