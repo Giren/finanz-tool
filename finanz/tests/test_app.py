@@ -157,9 +157,9 @@ class Vorschau(Basis):
         self.buchung("2026-10-28", -5.0, "Sonstiges", gp="Kiosk")   # letzter Buchungstag
         self.saldo("2026-10-28", saldo_ende)
 
-    def vorschau(self):
+    def vorschau(self, heute=date(2026, 10, 28)):
         with A.app.test_request_context("/"):
-            return A.prognose()
+            return A.prognose(heute=heute)
 
     def test_termine_und_tagesausgaben(self):
         self.haushalt()
@@ -177,6 +177,24 @@ class Vorschau(Basis):
         self.assertEqual(v["gehalt"]["datum"], "2026-11-01")
         self.assertAlmostEqual(v["vor_gehalt"], 2000.0 - 3 * v["pro_tag"], places=1)
         self.assertIsNone(v["minus_ab"])
+
+    def test_rechnet_ohne_import_bis_heute_weiter(self):
+        self.haushalt()
+        v = self.vorschau(heute=date(2026, 11, 11))
+        self.assertEqual((v["ref"], v["heute"], v["versatz"]), ("2026-10-28", "2026-11-11", 14))
+        seit = {t["name"] for t in v["termine_seit"]}
+        self.assertEqual(seit, {"Arbeitgeber GmbH", "Ich Tagesgeld", "Vermieter"})   # 1.–3.11. gelten als gebucht
+        self.assertAlmostEqual(v["heute_stand"], 2000 + 3000 - 300 - 1200 - 14 * v["pro_tag"], places=1)
+        self.assertEqual(v["termine"][0]["name"], "Streamingdienst")                 # nächster Termin nach heute
+        self.assertEqual(v["gehalt"]["datum"], "2026-12-01")
+        self.assertEqual(v["punkte"][0]["datum"], "2026-11-11")
+        self.assertEqual(v["ende"]["datum"], "2027-01-10")
+
+    def test_zu_alter_import_wird_nicht_hochgerechnet(self):
+        self.haushalt()
+        v = self.vorschau(heute=date(2027, 3, 1))
+        self.assertTrue(v["zu_alt"])
+        self.assertEqual((v["heute"], v["versatz"], v["seit_import"]), ("2026-10-28", 0, []))
 
     def test_hin_und_her_zum_tagesgeld_veraendert_nichts(self):
         self.haushalt()

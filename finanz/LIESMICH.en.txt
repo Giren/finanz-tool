@@ -290,3 +290,8 @@ NEW IN VERSION 1.9.1
 - The card shows how it is calculated: the last three 30-day periods with outgoing, incoming and net amounts.
 - Recurring payments are detected even when the same counterparty also receives irregular payments
   (e.g. a savings standing order plus one-off transfers, a subscription next to one-off purchases).
+
+NEW IN VERSION 1.9.2
+- The checking account forecast now continues up to today without a new import: scheduled payments since the last
+  import count as booked, plus the usual daily spending. Figures and payments refer to today, and a line marks today
+  in the chart. New: "Today (estimated)". If the last import is more than 90 days old, it no longer extrapolates.

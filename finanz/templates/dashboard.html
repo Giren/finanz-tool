@@ -55,6 +55,7 @@
   {% if vorschau.minus_ab %}<div class="warn">{{ _("Achtung: Ab {d} geht das Girokonto voraussichtlich ins Minus (tiefster Stand {b} am {t}).", d=lang_datum(vorschau.minus_ab), b=vorschau.tiefst[0]|eur, t=lang_datum(vorschau.tiefst[1])) }}</div>{% endif %}
   <div class="row" style="margin-bottom:8px">
     {% if vorschau.gehalt %}<div class="kpi"><div class="l">{{ _("Vor dem nächsten Gehalt ({d})", d=lang_datum(vorschau.gehalt.datum)) }}</div><div class="v {{ 'neg' if vorschau.vor_gehalt < 0 }}">{{ vorschau.vor_gehalt|eur }}</div></div>{% endif %}
+    {% if vorschau.versatz %}<div class="kpi"><div class="l">{{ _("Heute (geschätzt)") }}</div><div class="v {{ 'neg' if vorschau.heute_stand < 0 }}">{{ vorschau.heute_stand|eur }}</div><div class="muted" style="font-size:13px">{{ _("Import vom {d}: {b}", d=lang_datum(vorschau.ref), b=vorschau.start|eur) }}</div></div>{% endif %}
     <div class="kpi"><div class="l">{{ _("Tiefster Stand") }}</div><div class="v {{ 'neg' if vorschau.tiefst[0] < 0 }}">{{ vorschau.tiefst[0]|eur }}</div><div class="muted" style="font-size:13px">{{ _("am") }} {{ lang_datum(vorschau.tiefst[1]) }}</div></div>
     <div class="kpi"><div class="l">{{ _("In {n} Tagen", n=vorschau.punkte|length - 1) }}</div><div class="v {{ 'neg' if vorschau.ende.saldo < 0 }}">{{ vorschau.ende.saldo|eur }}</div></div>
   </div>
@@ -63,6 +64,8 @@
     <summary style="cursor:pointer" class="muted">{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }})</summary>
     <table style="margin-top:6px">
       {% for t in vorschau.termine %}<tr><td style="white-space:nowrap">{{ lang_datum(t.datum) }}</td><td>{{ t.name }}</td><td class="muted">{{ t.kat|kat }}</td><td class="r {{ 'pos' if t.betrag > 0 }}">{{ t.betrag|eur }}</td></tr>{% else %}<tr><td class="muted">{{ _("Keine erkannt.") }}</td></tr>{% endfor %}
+      {% if vorschau.termine_seit %}<tr class="sub"><td colspan="4">{{ _("Seit dem letzten Import vermutlich schon gebucht") }}</td></tr>
+      {% for t in vorschau.termine_seit %}<tr><td style="white-space:nowrap">{{ lang_datum(t.datum) }}</td><td>{{ t.name }}</td><td class="muted">{{ t.kat|kat }}</td><td class="r {{ 'pos' if t.betrag > 0 }}">{{ t.betrag|eur }}</td></tr>{% endfor %}{% endif %}
     </table>
   </details>
   <details style="margin-top:6px">
@@ -74,7 +77,7 @@
         <td class="r">{{ b.aus|eur }}</td><td class="r">{{ b.ein|eur }}</td><td class="r"><b>{{ (-b.netto)|eur }}</b></td></tr>{% endfor %}
     </table>
   </details>
-  <p class="muted" style="margin:8px 0 0;font-size:12px">{{ _("Ab dem Kontostand vom {d} (letzter Import). Regelmäßige Zahlungen kommen zum erwarteten Termin, alles Übrige gleichmäßig verteilt. Eine Schätzung, keine Garantie.", d=lang_datum(vorschau.ref)) }}{% if vorschau.alt_tage > 7 %} <b>{{ _("Der letzte Import ist {n} Tage alt, die Vorschau beginnt deshalb in der Vergangenheit.", n=vorschau.alt_tage) }}</b>{% endif %}</p>
+  <p class="muted" style="margin:8px 0 0;font-size:12px">{{ _("Ab dem Kontostand vom {d} (letzter Import). Regelmäßige Zahlungen kommen zum erwarteten Termin, alles Übrige gleichmäßig verteilt. Eine Schätzung, keine Garantie.", d=lang_datum(vorschau.ref)) }}{% if vorschau.versatz %} {{ _("Bis heute ({n} Tage seit dem Import) ist der Stand hochgerechnet; ein neuer Import macht ihn wieder genau.", n=vorschau.versatz) }}{% endif %}{% if vorschau.zu_alt %} <b>{{ _("Der letzte Import ist {n} Tage alt, das ist zu lange zum Hochrechnen. Die Vorschau beginnt deshalb am {d}.", n=vorschau.alt_tage, d=lang_datum(vorschau.ref)) }}</b>{% endif %}</p>
 </div>
 {% endif %}
 
@@ -127,7 +130,9 @@ document.querySelectorAll("form.aok").forEach((f) => f.addEventListener("submit"
 }));
 if (D.vorschau) linien(document.getElementById("vorschau"), [
   {name: {{ _("Bisher")|tojson }}, punkte: D.vorschau.ist, farbe: "var(--c2)", ohnePunkte: true},
-  {name: {{ _("Vorschau (geschätzt)")|tojson }}, punkte: D.vorschau.punkte, farbe: "var(--c1)", ohnePunkte: true, gestrichelt: true}], 220);
+  ...(D.vorschau.seit.length ? [{name: {{ _("Seit dem Import (geschätzt)")|tojson }}, punkte: D.vorschau.seit, farbe: "var(--c7)", ohnePunkte: true, gestrichelt: true}] : []),
+  {name: {{ _("Vorschau (geschätzt)")|tojson }}, punkte: D.vorschau.punkte, farbe: "var(--c1)", ohnePunkte: true, gestrichelt: true}], 220,
+  D.vorschau.seit.length ? {markierung: {datum: D.vorschau.heute, text: {{ _("heute")|tojson }}}} : {});
 sankey(document.getElementById("sankey"), D.sankey);
 donut(document.getElementById("donut"), D.donut);
 balken(document.getElementById("verlauf"), D.verlauf.labels, [

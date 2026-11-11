@@ -283,3 +283,9 @@ NEU IN VERSION 1.9.1
 - Die Karte zeigt aufklappbar, wie gerechnet wird: die letzten drei 30-Tage-Zeiträume mit Abgängen, Eingängen und Saldo.
 - Regelmäßige Zahlungen werden auch erkannt, wenn an dieselbe Gegenpartei zusätzlich unregelmäßig gezahlt wird
   (z. B. Sparrate plus Einzelüberweisungen aufs Tagesgeld, Abo neben Einzelkäufen).
+
+NEU IN VERSION 1.9.2
+- Vorschau Girokonto rechnet ohne neuen Import bis heute weiter: Feste Termine seit dem letzten Import gelten als
+  gebucht, dazu die üblichen täglichen Ausgaben. Kennzahlen und Termine beziehen sich auf heute, im Diagramm markiert
+  eine Linie den heutigen Tag. Neu: "Heute (geschätzt)". Liegt der letzte Import mehr als 90 Tage zurück, wird nicht
+  mehr hochgerechnet.

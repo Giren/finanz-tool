@@ -134,12 +134,13 @@ function balkenZeichnen(host, labels, serien, hoehe, opts) {
 
 // --- Linien über Zeit -------------------------------------------------------------------------
 // serien: [{name, punkte:[{datum, saldo}], farbe}]
-function linien(host, serien, hoehe = 260) {
+// opts.markierung = {datum, text}: senkrechte Linie, z. B. für „heute“
+function linien(host, serien, hoehe = 260, opts = {}) {
   const alle = serien.flatMap(s => s.punkte);
   if (alle.length === 0) { host.innerHTML = `<p class="muted">${esc(tx("Noch keine Stände vorhanden."))}</p>`; return; }
-  zeichne(host, h => linienZeichnen(h, serien, hoehe));
+  zeichne(host, h => linienZeichnen(h, serien, hoehe, opts));
 }
-function linienZeichnen(host, serien, hoehe) {
+function linienZeichnen(host, serien, hoehe, opts = {}) {
   const alle = serien.flatMap(s => s.punkte);
   const W = Math.max(300, host.clientWidth || 640), H = hoehe, L = 66, B = 26, T = 10, Rr = 14;
   const t = d => new Date(d).getTime();
@@ -155,6 +156,11 @@ function linienZeichnen(host, serien, hoehe) {
     el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, fmt(v));
   }
   if (min < 0) el("line", {x1: L, x2: W - Rr, y1: Y(0), y2: Y(0), stroke: "var(--neg)", "stroke-width": 1.5}, svg);
+  if (opts.markierung && t(opts.markierung.datum) >= t0 && t(opts.markierung.datum) <= t1) {
+    const mx = X(opts.markierung.datum);
+    el("line", {x1: mx, x2: mx, y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1}, svg);
+    el("text", {x: mx + 4, y: T + 12, "text-anchor": "start"}, svg, opts.markierung.text);
+  }
   [t0, t1].forEach((tt, i) => el("text", {x: i ? W - Rr : L, y: H - 8, "text-anchor": i ? "end" : "start"}, svg,
     new Date(tt).toLocaleDateString(document.documentElement.lang === "de" ? "de-DE" : "en-GB", {month: "short", year: "2-digit"})));
   serien.forEach(s => {

@@ -1572,7 +1572,7 @@ def dashboard():
     vorschau = prognose()
     hinweise = auffaelligkeiten()
     if vorschau:
-        daten["vorschau"] = {"ist": vorschau["ist"], "punkte": vorschau["punkte"]}
+        daten["vorschau"] = {"ist": vorschau["ist"], "seit": vorschau["seit_import"], "punkte": vorschau["punkte"], "heute": vorschau["heute"]}
     return render_template("dashboard.html", leer=False, aktiv="dash", modus=modus, ausgleich_hinweis=ausgleich_hinweis(), sp=sp, lang_datum=lang_datum,
                            von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]), vorschau=vorschau, auffaellig=hinweise,
                            hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
@@ -2181,9 +2181,12 @@ def fix_ausblenden():
 # Saldo aller übrigen Buchungen des Girokontos (Abgänge UND Eingänge, also auch Geld vom Tagesgeld zurück, Ausgleich,
 # Erstattungen), Median der letzten drei 30-Tage-Zeiträume, damit ein einmaliger Urlaub die Vorschau nicht verzerrt.
 VORSCHAU_TAGE = 60
+VORSCHAU_MAX_ALT = 90     # liegt der letzte Import länger zurück, wird nicht bis heute hochgerechnet (zu unsicher)
 
 
-def prognose(tage=VORSCHAU_TAGE):
+def prognose(tage=VORSCHAU_TAGE, heute=None):
+    """Vom letzten bekannten Kontostand aus bis heute weitergerechnet (Termine seit dem Import gelten als gebucht),
+    dann `tage` Tage ab heute."""
     konten = [r[0] for r in db().execute(f"SELECT id FROM konten k WHERE typ='giro' AND {kein()}")]
     if not konten:
         return None
@@ -2196,6 +2199,11 @@ def prognose(tage=VORSCHAU_TAGE):
     if any(s is None for s in staende):
         return None
     start = sum(staende)
+    heute = max(heute or date.today(), ref)
+    zu_alt = (heute - ref).days > VORSCHAU_MAX_ALT
+    if zu_alt:
+        heute = ref
+    versatz = (heute - ref).days
     ausgeblendet = {r["schluessel"] for r in db().execute("SELECT schluessel FROM fix_ausblenden")}
     regelmaessig, ids = [], set()
     for vz, teil in ((-1, [r for r in rows if r["betrag"] < 0]), (1, [r for r in rows if r["betrag"] > 0])):
@@ -2207,7 +2215,7 @@ def prognose(tage=VORSCHAU_TAGE):
             regelmaessig.append((vz, e))
             ids.update(e["ids"])
     # Termine im Vorschau-Zeitraum
-    ende = ref + timedelta(days=tage)
+    ende = heute + timedelta(days=tage)
     termine = []
     for vz, e in regelmaessig:
         betrag = vz * (e["mittel"] if e["schwankend"] else e["betrag"])
@@ -2241,30 +2249,32 @@ def prognose(tage=VORSCHAU_TAGE):
     for t in termine:
         je_tag[t["datum"]] += t["betrag"]
     punkte, stand = [{"datum": ref.isoformat(), "saldo": round(start, 2)}], start
-    tiefst = (start, ref.isoformat())
-    for n in range(1, tage + 1):
+    for n in range(1, versatz + tage + 1):
         d = (ref + timedelta(days=n)).isoformat()
         stand += je_tag.get(d, 0.0) - pro_tag
         punkte.append({"datum": d, "saldo": round(stand, 2)})
-        if stand < tiefst[0]:
-            tiefst = (stand, d)
+    seit_import, punkte = punkte[:versatz + 1], punkte[versatz:]     # ref..heute geschätzt, ab heute Vorschau
+    tiefst = min(((p["saldo"], p["datum"]) for p in punkte), key=lambda x: x[0])
     ist = []
     for n in range(30, 0, -3):
         d = (ref - timedelta(days=n)).isoformat()
         werte = [saldo_am(k, d) for k in konten]
         ist.append({"datum": d, "saldo": round(sum(werte), 2)})
-    ist.append(punkte[0])
+    ist.append(seit_import[0])
     # Bis zum nächsten Gehalt (größter regelmäßiger Eingang)
-    eingaenge = [t for t in termine if t["betrag"] > 0]
+    eingaenge = [t for t in termine if t["betrag"] > 0 and t["datum"] > heute.isoformat()]
     gehalt = next((t for t in eingaenge if t["kat"] == "Gehalt"), None) or (max(eingaenge, key=lambda t: t["betrag"]) if eingaenge else None)
     vor_gehalt = None
     if gehalt:
         tag_davor = (date.fromisoformat(gehalt["datum"]) - timedelta(days=1)).isoformat()
         vor_gehalt = next((p["saldo"] for p in punkte if p["datum"] == tag_davor), punkte[0]["saldo"])
     minus_ab = next((p["datum"] for p in punkte if p["saldo"] < 0), None)
-    return {"ref": ref.isoformat(), "start": start, "punkte": punkte, "ist": ist, "tiefst": tiefst, "minus_ab": minus_ab,
+    h = heute.isoformat()
+    return {"ref": ref.isoformat(), "heute": h, "versatz": versatz, "zu_alt": zu_alt, "start": start, "heute_stand": punkte[0]["saldo"],
+            "punkte": punkte, "seit_import": seit_import if versatz else [], "ist": ist, "tiefst": tiefst, "minus_ab": minus_ab,
             "gehalt": gehalt, "vor_gehalt": vor_gehalt, "pro_tag": pro_tag, "bloecke": bloecke[::-1], "ende": punkte[-1],
-            "termine": [t for t in termine if t["datum"] <= (ref + timedelta(days=30)).isoformat()],
+            "termine": [t for t in termine if h < t["datum"] <= (heute + timedelta(days=30)).isoformat()],
+            "termine_seit": [t for t in termine if t["datum"] <= h],
             "alt_tage": (date.today() - ref).days}
 
 
