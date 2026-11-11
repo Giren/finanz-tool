@@ -301,3 +301,12 @@ NEU IN VERSION 1.9.4
   gelten als einmalig und fließen nicht mehr in den Tagesbetrag ein. Die Aufschlüsselung zeigt sie als "ausgeklammert".
 - Berücksichtigt werden jetzt bis zu sechs 30-Tage-Zeiträume (soweit Daten da sind), davon der Median; der zählende
   Zeitraum ist markiert.
+
+NEU IN VERSION 1.9.5
+- Vorschau Girokonto: Neue "Monatsbilanz" zeigt, womit die Vorschau pro Monat rechnet (regelmäßige Eingänge und Abgänge
+  einzeln, alles Übrige, Ergebnis) und vergleicht das mit dem echten Verlauf über ganze Gehaltszyklen. Bei deutlicher
+  Abweichung erscheint ein Hinweis.
+- Schwankende Beträge (z. B. Gehalt) zählen mit dem Median statt dem Durchschnitt: Urlaubs- oder Weihnachtsgeld heben
+  das eingeplante Gehalt nicht mehr an.
+- Große Beträge, die bei derselben Gegenpartei in mindestens 3 Monaten vorkommen (z. B. Überweisung vom Partner ohne
+  festen Termin), gelten nicht mehr als einmalig.

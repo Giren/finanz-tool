@@ -306,3 +306,12 @@ NEW IN VERSION 1.9.4
 - Checking account forecast: Irregular single transactions from 1,000 € (e.g. a car purchase and the money for it from
   savings) count as one-off and no longer affect the daily amount. The breakdown lists them as "left out".
 - Up to six 30-day periods are now used (as far as data exists), of which the median; the period that counts is marked.
+
+NEW IN VERSION 1.9.5
+- Checking account forecast: New "Monthly balance" shows what the forecast assumes per month (recurring income and
+  payments individually, everything else, result) and compares it with the actual development over whole salary cycles.
+  A note appears if they differ clearly.
+- Fluctuating amounts (e.g. salary) use the median instead of the average: holiday or Christmas bonuses no longer raise
+  the planned salary.
+- Large amounts that occur with the same counterparty in at least 3 months (e.g. a transfer from a partner without a
+  fixed date) no longer count as one-off.

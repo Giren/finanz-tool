@@ -238,6 +238,41 @@ class Vorschau(Basis):
         self.assertIn("ausgeklammert:", t)
         self.assertIn("Autohaus Schmidt", t)
 
+    def test_monatsbilanz_passt_zum_echten_verlauf(self):
+        self.haushalt()
+        b = self.vorschau()["bilanz"]
+        self.assertAlmostEqual(b["summe_ein"], 3000.0, places=2)
+        self.assertAlmostEqual(b["summe_aus"], 300 + 1200 + 12.99, places=2)
+        self.assertEqual([p["name"] for p in b["aus"]], ["Vermieter", "Ich Tagesgeld", "Streamingdienst"])
+        self.assertFalse(b["abweichung"], b)
+        self.assertIn("Monatsbilanz der Vorschau", self.text("/?modus=monat"))
+
+    def test_urlaubsgeld_hebt_das_gehalt_nicht_an(self):
+        self.haushalt()
+        self.sql("UPDATE buchungen SET betrag=4600 WHERE gegenpartei='Arbeitgeber GmbH' AND datum='2026-08-01'")   # mit Urlaubsgeld
+        self.sql("UPDATE buchungen SET betrag=3010 WHERE gegenpartei='Arbeitgeber GmbH' AND datum='2026-09-01'")   # leicht schwankend
+        v = self.vorschau()
+        gehalt = [t for t in v["termine"] if t["name"] == "Arbeitgeber GmbH"][0]
+        self.assertTrue(3000 <= gehalt["betrag"] <= 3010, gehalt)
+        self.assertTrue(3000 <= v["bilanz"]["summe_ein"] <= 3010)
+
+    def test_partner_ueberweisung_ohne_festen_termin_zaehlt_mit(self):
+        self.haushalt()
+        ohne = self.vorschau()["bilanz"]["ergebnis"]
+        for d, b in (("2026-07-09", 1150.0), ("2026-08-14", 1250.0), ("2026-09-06", 1180.0), ("2026-10-19", 1220.0)):
+            self.buchung(d, b, "Einnahmen", gp="Partnerin")
+        v = self.vorschau()
+        self.assertNotIn("Partnerin", [e["name"] for bl in v["bloecke"] for e in bl["einmalig"]])
+        self.assertGreater(v["bilanz"]["ergebnis"], ohne + 1000)     # etwa +1.200 € pro Monat mehr
+
+    def test_abweichung_wird_gemeldet(self):
+        self.haushalt()
+        # Ein regelmäßiger Abgang, der im letzten Monat eingeplant, aber nie wieder gekommen ist, verfälscht nichts;
+        # eine zu hoch eingeplante Zahlung schon: Miete zuletzt einmalig 3.500 € statt 1.200 €
+        self.sql("UPDATE buchungen SET betrag=-3500 WHERE gegenpartei='Vermieter' AND datum='2026-10-03'")
+        b = self.vorschau()["bilanz"]
+        self.assertTrue(b["abweichung"], b)
+
     def test_warnung_wenn_es_ins_minus_geht(self):
         self.haushalt(saldo_ende=-1500.0, miete=2900.0)
         v = self.vorschau()
