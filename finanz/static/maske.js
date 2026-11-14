@@ -34,11 +34,11 @@
     if (!root) return;
     if (root.nodeType === 3) { root = root.parentNode; if (!root) return; }
     if (root.nodeType !== 1) return;
-    if (root.closest && root.closest(".maskiert, .maskbtn")) return;
+    if (root.closest && root.closest(".maskiert, .leiste, .tabs")) return;
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         const p = n.parentElement;
-        if (!p || SKIP.has(p.tagName) || p.closest(".maskiert, .maskbtn")) return NodeFilter.FILTER_REJECT;
+        if (!p || SKIP.has(p.tagName) || p.closest(".maskiert, .leiste, .tabs")) return NodeFilter.FILTER_REJECT;
         return n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
     });
@@ -92,7 +92,7 @@
   function knopf() {
     const b = document.getElementById("maskBtn"); if (!b) return;
     b.setAttribute("aria-pressed", an ? "true" : "false");
-    b.textContent = tx(an ? "👁‍🗨 Werte zeigen" : "👁 Werte verbergen");
+    (b.querySelector(".txt") || b).textContent = tx(an ? "Werte zeigen" : "Werte verbergen");
   }
   document.addEventListener("DOMContentLoaded", () => {
     if (stored()) an_();

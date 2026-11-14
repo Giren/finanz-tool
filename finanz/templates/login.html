@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card login">
-  <h1>💶 Finanzen lokal</h1>
+  <h1 class="marke"><i aria-hidden="true">€</i>Finanzen lokal</h1>
   {% if fehler %}<div class="warn">{{ fehler }}</div>{% endif %}
   <form method="post" class="pform">
     <input type="hidden" name="weiter" value="{{ weiter }}">

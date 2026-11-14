@@ -80,7 +80,7 @@ _PLATZHALTER = re.compile(r"\{(\w+)\}")
 # Texte, die charts.js und maske.js im Browser brauchen
 JS_TEXTE = ["Ausgaben", "Keine Daten vorhanden.", "Klick: Buchungen anzeigen", "Buchungen dieser Kategorie anzeigen", "keine Werte",
             "Summe", "Noch keine Stände vorhanden.", "Woher", "Verfügbar", "Wohin", "← seitlich wischen →", "Diagramm", "Liste",
-            "{p} von „{n}“", "Gesamt", "👁‍🗨 Werte zeigen", "👁 Werte verbergen"]
+            "{p} von „{n}“", "Gesamt", "Werte zeigen", "Werte verbergen"]
 
 
 def sprache():

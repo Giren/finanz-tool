@@ -11,15 +11,19 @@
   <span class="muted">· {{ _("Details ansehen →") }}</span>
 </a>
 {% endif %}
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-  <h1 style="margin:0">{{ _("Übersicht") }} <span class="muted" style="font-weight:400">{{ cur.label }}</span></h1>
-  <form method="get" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+{% from "_icons.html" import ic %}
+<div class="seitenkopf">
+  <div>
+    <div class="muted unterzeile">{{ _("Gehalt zu Gehalt") if modus=='gehalt' else _("Kalendermonat") }} · {{ cur.label }}</div>
+    <h1>{{ _("Übersicht") }}</h1>
+  </div>
+  <form method="get" class="seitenkopf-steuerung">
     <input type="hidden" name="modus" value="{{ modus }}">
     <span class="seg">
       <a href="{{ url_for('dashboard', modus='gehalt') }}" class="{{ 'on' if modus=='gehalt' }}">{{ _("Gehalt zu Gehalt") }}</a>
       <a href="{{ url_for('dashboard', modus='monat') }}" class="{{ 'on' if modus=='monat' }}">{{ _("Kalendermonat") }}</a>
     </span>
-    <select name="periode" onchange="this.form.submit()">
+    <select name="periode" onchange="this.form.submit()" aria-label="{{ _("Zeitraum") }}">
       {% for p in pers %}<option value="{{ p.start }}" {{ 'selected' if p.start==cur.start }}>{{ p.label }}</option>{% endfor %}
     </select>
   </form>
@@ -28,38 +32,32 @@
 {% if hinweis_kein_gehalt %}<div class="warn">{{ _('Es gibt noch keine Buchung mit der Kategorie „Gehalt“, deshalb zeige ich Kalendermonate. Ordne deinen Gehaltseingang unter <a href="{url}">Buchungen</a> der Kategorie „Gehalt“ zu und leg dafür eine Regel an.', url=url_for('buchungen')) }}</div>{% endif %}
 {% if unkat %}<div class="warn">{{ _('{n} Buchung(en) sind noch unkategorisiert.', n=unkat) }} <a href="{{ url_for('buchungen', kategorie='Unkategorisiert') }}">{{ _("Jetzt zuordnen →") }}</a></div>{% endif %}
 
-<div class="row">
-  <div class="card kpi"><div class="l">{{ _("Einnahmen") }}</div><div class="v pos">{{ d.einnahmen|eur }}</div>
-    {% if d.gehalt and d.einnahmen - d.gehalt > 0.005 %}<div class="muted" style="font-size:13px">{{ _("davon Gehalt") }} {{ d.gehalt|eur }}</div>{% endif %}</div>
-  <div class="card kpi"><div class="l">{{ _("Ausgaben") }}</div><div class="v neg">{{ d.ausgaben|eur }}</div></div>
-  <a class="card kpi cardlink" href="{{ url_for('buchungen', kategorie='Sparen', von=cur.start, bis=cur.end, typ='giro') }}" title="{{ _("Zeigt alle Sparbuchungen dieser Periode") }}"><div class="l">{{ _("Gespart") }}</div><div class="v">{{ d.sparen|eur }}</div><div class="muted" style="font-size:13px">{{ '%.0f'|format(sparquote) }} {{ _("% der Einnahmen · Buchungen ansehen →") }}</div></a>
-  {% include "_veraenderung.html" %}
-</div>
-
-{% if auffaellig %}
-<div class="card" style="margin-bottom:16px" id="auffaellig">
-  <h2>{{ _("Auffälligkeiten") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("bitte kurz prüfen") }}</span></h2>
-  <table>
-    {% for h in auffaellig %}<tr>
-      <td style="width:1.6em">{{ {'doppelt': '⧉', 'neu': '＋', 'preis': '↑', 'hoch': '!', 'fehlt': '⏳'}[h.art] }}</td>
-      <td><a href="{{ h.link }}">{{ h.text }}</a></td>
-      <td class="r"><form method="post" action="{{ url_for('auffaellig_ok') }}" class="aok"><input type="hidden" name="key" value="{{ h.key }}"><input type="hidden" name="text" value="{{ h.text }}"><button class="sec" title="{{ _("Geprüft, nicht mehr anzeigen") }}">{{ _("OK") }}</button></form></td>
-    </tr>{% endfor %}
-  </table>
-</div>
-{% endif %}
-
 {% if vorschau %}
-<div class="card" style="margin-bottom:16px">
-  <h2>{{ _("Vorschau Girokonto") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("voraussichtlicher Kontostand der nächsten Wochen") }}</span></h2>
-  {% if vorschau.minus_ab %}<div class="warn">{{ _("Achtung: Ab {d} geht das Girokonto voraussichtlich ins Minus (tiefster Stand {b} am {t}).", d=lang_datum(vorschau.minus_ab), b=vorschau.tiefst[0]|eur, t=lang_datum(vorschau.tiefst[1])) }}</div>{% endif %}
-  <div class="row" style="margin-bottom:8px">
-    {% if vorschau.gehalt %}<div class="kpi"><div class="l">{{ _("Vor dem nächsten Gehalt ({d})", d=lang_datum(vorschau.gehalt.datum)) }}</div><div class="v {{ 'neg' if vorschau.vor_gehalt < 0 }}">{{ vorschau.vor_gehalt|eur }}</div></div>{% endif %}
-    {% if vorschau.versatz %}<div class="kpi"><div class="l">{{ _("Heute (geschätzt)") }}</div><div class="v {{ 'neg' if vorschau.heute_stand < 0 }}">{{ vorschau.heute_stand|eur }}</div><div class="muted" style="font-size:13px">{{ _("Import vom {d}: {b}", d=lang_datum(vorschau.ref), b=vorschau.start|eur) }}</div></div>{% endif %}
-    <div class="kpi"><div class="l">{{ _("Tiefster Stand") }}</div><div class="v {{ 'neg' if vorschau.tiefst[0] < 0 }}">{{ vorschau.tiefst[0]|eur }}</div><div class="muted" style="font-size:13px">{{ _("am") }} {{ lang_datum(vorschau.tiefst[1]) }}</div></div>
-    <div class="kpi"><div class="l">{{ _("In {n} Tagen", n=vorschau.punkte|length - 1) }}</div><div class="v {{ 'neg' if vorschau.ende.saldo < 0 }}">{{ vorschau.ende.saldo|eur }}</div></div>
+{# Hauptzahl: was bis zum nächsten Gehalt voraussichtlich auf dem Girokonto bleibt #}
+{% if vorschau.gehalt %}{% set h_label, h_wert = _("Vor dem nächsten Gehalt ({d})", d=lang_datum(vorschau.gehalt.datum)), vorschau.vor_gehalt %}
+{% elif vorschau.versatz %}{% set h_label, h_wert = _("Heute (geschätzt)"), vorschau.heute_stand %}
+{% else %}{% set h_label, h_wert = _("In {n} Tagen", n=vorschau.punkte|length - 1), vorschau.ende.saldo %}{% endif %}
+<section class="card hero" aria-labelledby="heroTitel">
+  <div class="hero-links">
+    <div>
+      <div class="l">{{ h_label }}</div>
+      <div class="hero-zahl {{ 'neg' if h_wert < 0 }}">{{ h_wert|eur }}</div>
+    </div>
+    {% if vorschau.minus_ab %}<span class="chip schlecht">{{ ic("alert", 14) }}{{ _("Ab {d} im Minus", d=lang_datum(vorschau.minus_ab)) }}</span>
+    {% else %}<span class="chip gut"><i aria-hidden="true"></i>{{ _("Bleibt im Plus") }}</span>{% endif %}
+    <dl class="hero-meta">
+      {% if vorschau.versatz and vorschau.gehalt %}<div><dt>{{ _("Heute (geschätzt)") }}</dt><dd class="{{ 'neg' if vorschau.heute_stand < 0 }}">{{ vorschau.heute_stand|eur }}</dd></div>{% endif %}
+      <div><dt>{{ _("Tiefster Stand") }}</dt><dd class="{{ 'neg' if vorschau.tiefst[0] < 0 }}">{{ vorschau.tiefst[0]|eur }}</dd><dd class="muted klein">{{ _("am") }} {{ lang_datum(vorschau.tiefst[1]) }}</dd></div>
+      {% if vorschau.gehalt or vorschau.versatz %}<div><dt>{{ _("In {n} Tagen", n=vorschau.punkte|length - 1) }}</dt><dd class="{{ 'neg' if vorschau.ende.saldo < 0 }}">{{ vorschau.ende.saldo|eur }}</dd></div>{% endif %}
+      {% if vorschau.versatz %}<div><dt>{{ _("Letzter Import") }}</dt><dd>{{ vorschau.start|eur }}</dd><dd class="muted klein">{{ lang_datum(vorschau.ref) }}</dd></div>{% endif %}
+    </dl>
   </div>
-  <div id="vorschau"></div>
+  <div class="hero-chart">
+    <h2 id="heroTitel">{{ _("Vorschau Girokonto") }} <span class="muted dezent">· {{ _("voraussichtlicher Kontostand der nächsten Wochen") }}</span></h2>
+    <div id="vorschau"></div>
+  </div>
+  <div class="hero-mehr">
+  {% if vorschau.minus_ab %}<div class="warn">{{ _("Achtung: Ab {d} geht das Girokonto voraussichtlich ins Minus (tiefster Stand {b} am {t}).", d=lang_datum(vorschau.minus_ab), b=vorschau.tiefst[0]|eur, t=lang_datum(vorschau.tiefst[1])) }}</div>{% endif %}
   <details style="margin-top:8px">
     <summary style="cursor:pointer" class="muted">{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }})</summary>
     <table style="margin-top:6px">
@@ -98,19 +96,52 @@
     </table>
   </details>
   <p class="muted" style="margin:8px 0 0;font-size:12px">{{ _("Ab dem Kontostand vom {d} (letzter Import). Regelmäßige Zahlungen kommen zum erwarteten Termin, alles Übrige gleichmäßig verteilt. Eine Schätzung, keine Garantie.", d=lang_datum(vorschau.ref)) }}{% if vorschau.versatz %} {{ _("Bis heute ({n} Tage seit dem Import) ist der Stand hochgerechnet; ein neuer Import macht ihn wieder genau.", n=vorschau.versatz) }}{% endif %}{% if vorschau.zu_alt %} <b>{{ _("Der letzte Import ist {n} Tage alt, das ist zu lange zum Hochrechnen. Die Vorschau beginnt deshalb am {d}.", n=vorschau.alt_tage, d=lang_datum(vorschau.ref)) }}</b>{% endif %}</p>
-</div>
+  </div>
+</section>
 {% endif %}
 
+{% set vl = daten.verlauf %}
+{% macro trend(werte, weniger_gut=False) -%}
+  {%- if not cur.offen and werte|length > 1 and werte[-2] > 0.005 -%}
+    {%- set p = (werte[-1] - werte[-2]) / werte[-2] * 100 -%}
+    {%- set gut = (p < 0) if weniger_gut else (p > 0) -%}
+    <span class="{{ 'pos' if gut else 'neg' if p|abs >= 0.5 else 'muted' }}">{{ ('+' if p >= 0.5 else '') ~ ('%.0f'|format(p)) }} %</span> <span class="muted">{{ _("ggü. Vorperiode") }}</span>
+  {%- endif -%}
+{%- endmacro %}
+<div class="row kpis">
+  <div class="card kpi"><div class="l">{{ _("Einnahmen") }}</div><div class="v pos">{{ d.einnahmen|eur }}</div>
+    <div class="kpi-fuss"><span>{% if d.gehalt and d.einnahmen - d.gehalt > 0.005 %}{{ _("davon Gehalt") }} {{ d.gehalt|eur }}{% else %}{{ trend(vl.einnahmen) }}{% endif %}</span><span class="spark" data-werte='{{ vl.einnahmen[-6:]|tojson }}' data-farbe="var(--pos)"></span></div></div>
+  <div class="card kpi"><div class="l">{{ _("Ausgaben") }}</div><div class="v neg">{{ d.ausgaben|eur }}</div>
+    <div class="kpi-fuss"><span>{{ trend(vl.ausgaben, True) }}</span><span class="spark" data-werte='{{ vl.ausgaben[-6:]|tojson }}' data-farbe="var(--muted)"></span></div></div>
+  <a class="card kpi cardlink" href="{{ url_for('buchungen', kategorie='Sparen', von=cur.start, bis=cur.end, typ='giro') }}" title="{{ _("Zeigt alle Sparbuchungen dieser Periode") }}"><div class="l">{{ _("Gespart") }}</div><div class="v">{{ d.sparen|eur }}</div>
+    <div class="kpi-fuss"><span class="muted">{{ '%.0f'|format(sparquote) }} {{ _("% der Einnahmen · Buchungen ansehen →") }}</span><span class="spark" data-werte='{{ vl.sparen[-6:]|tojson }}' data-farbe="var(--accent)"></span></div></a>
+  {% include "_veraenderung.html" %}
+</div>
+
+<div class="raster-2">
+  <div class="card"><h2>{{ _("Ausgaben nach Kategorie") }}</h2><div id="donut"></div></div>
+  <div class="spalte">
+{% if auffaellig %}
+<div class="card" id="auffaellig">
+  <h2 class="mit-chip">{{ _("Bitte kurz prüfen") }} <span class="chip warnung">{{ auffaellig|length }}</span></h2>
+  <table class="pruefliste">
+    {% for h in auffaellig %}<tr>
+      <td class="pr-ic"><span>{{ ic({'doppelt': 'copy', 'neu': 'plus', 'preis': 'up', 'hoch': 'alert', 'fehlt': 'clock'}[h.art], 15) }}</span></td>
+      <td><a href="{{ h.link }}">{{ h.text }}</a></td>
+      <td class="r"><form method="post" action="{{ url_for('auffaellig_ok') }}" class="aok"><input type="hidden" name="key" value="{{ h.key }}"><input type="hidden" name="text" value="{{ h.text }}"><button class="sec" title="{{ _("Geprüft, nicht mehr anzeigen") }}">{{ _("OK") }}</button></form></td>
+    </tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+    <div class="card"><h2>{{ _("Einnahmen, Ausgaben, Sparen – letzte Perioden") }}</h2><div id="verlauf"></div></div>
+  </div>
+</div>
 
 <div class="card" style="margin-bottom:16px">
   <h2>{{ _("Geldfluss") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("woher das Geld kommt und wohin es in dieser Periode fließt (Klick auf Ziele zeigt die Buchungen)") }}</span></h2>
   <div id="sankey"></div>
 </div>
 
-<div class="row">
-  <div class="card"><h2>{{ _("Ausgaben nach Kategorie") }}</h2><div id="donut"></div></div>
-  <div class="card"><h2>{{ _("Einnahmen, Ausgaben, Sparen – letzte Perioden") }}</h2><div id="verlauf"></div></div>
-</div>
 
 {% include "_sparen.html" %}
 
@@ -154,6 +185,7 @@ if (D.vorschau) linien(document.getElementById("vorschau"), [
   {name: {{ _("Vorschau (geschätzt)")|tojson }}, punkte: D.vorschau.punkte, farbe: "var(--c1)", ohnePunkte: true, gestrichelt: true}], 220,
   D.vorschau.seit.length ? {markierung: {datum: D.vorschau.heute, text: {{ _("heute")|tojson }}}} : {});
 sankey(document.getElementById("sankey"), D.sankey);
+sparks();
 donut(document.getElementById("donut"), D.donut);
 balken(document.getElementById("verlauf"), D.verlauf.labels, [
   {name: {{ _("Einnahmen")|tojson }}, werte: D.verlauf.einnahmen, farbe: "var(--pos)"},

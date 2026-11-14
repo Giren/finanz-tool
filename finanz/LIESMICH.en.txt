@@ -322,3 +322,12 @@ NEW IN VERSION 1.9.6
   did not match the salary rhythm and put the other spending too high.
 - Monthly balance: The comparison with the actual development now also shows what recurring income and payments
   actually came, compared with what is planned (e.g. holiday bonus).
+
+NEW IN VERSION 1.10.0
+- New look: On a computer, navigation is now a sidebar on the left, grouped into everyday pages, assets and
+  management, with icons instead of emojis. On a phone there is a fixed bar at the bottom with overview, transactions,
+  analysis, assets and "Mehr" (More: opens all other pages, language and "Werte verbergen" (hide values)).
+- Overview: The top shows what will probably be left on the checking account until the next salary, next to the
+  forecast. The key figures show a small trend over the last periods and, for completed periods, the change from the
+  previous period. "Auffälligkeiten" is now called "Bitte kurz prüfen" (please check).
+- Calmer colours, cards, buttons and switches on all pages.

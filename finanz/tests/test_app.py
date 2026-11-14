@@ -367,11 +367,11 @@ class Auffaelligkeiten(Vorschau):
         h = self.hinweise()
         self.assertEqual(list(h), ["hoch"])
         self.assertIn("Ungewöhnlich hoch: 400,00 € bei Feinkost Müller", h["hoch"]["text"])
-        self.assertIn("Auffälligkeiten", self.text("/?modus=monat"))
+        self.assertIn("Bitte kurz prüfen", self.text("/?modus=monat"))
         r = self.client.post("/auffaellig/ok", data={"key": h["hoch"]["key"]}, headers={"X-Requested-With": "fetch"})
         self.assertEqual(r.get_json(), {"ok": True})
         self.assertEqual(self.hinweise(), {})
-        self.assertNotIn("Auffälligkeiten", self.text("/?modus=monat"))
+        self.assertNotIn("Bitte kurz prüfen", self.text("/?modus=monat"))
 
     def test_erster_import_meldet_nicht_alles_als_neu(self):
         for d in ("2026-08-30", "2026-09-29", "2026-10-28"):

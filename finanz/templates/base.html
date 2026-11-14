@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finanzen lokal</title>
-<meta name="theme-color" content="#1f5ea8">
+<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1218" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Finanzen">
@@ -16,56 +17,52 @@
 <script>const TEXTE={{ js_texte|tojson }};function tx(s){return TEXTE[s]||s}function txf(s,o){return String(s).replace(/\{(\w+)\}/g,function(m,k){return k in o?o[k]:m})}</script>
 <script>try{if(localStorage.getItem("werteMaske")==="1"){document.documentElement.classList.add("werte-aus");setTimeout(function(){document.documentElement.classList.add("werte-bereit")},1500)}}catch(e){}</script>
 </head>
-<body>
-{% if person or not personen_modus %}
-<nav>
-  <span class="logo">💶 Finanzen lokal</span>
-  <a href="{{ url_for('dashboard') }}" class="{{ 'on' if aktiv=='dash' }}">{{ _("Übersicht") }}</a>
-  <a href="{{ url_for('analyse') }}" class="{{ 'on' if aktiv=='analyse' }}">{{ _("Auswertung") }}</a>
-  <a href="{{ url_for('buchungen') }}" class="{{ 'on' if aktiv=='buch' }}">{{ _("Buchungen") }}</a>
-  <a href="{{ url_for('fixkosten') }}" class="nur-desktop {{ 'on' if aktiv=='fix' }}">{{ _("Fixkosten") }}</a>
-  {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="nur-desktop {{ 'on' if aktiv=='ausgleich' }}">{{ _("Ausgleich") }}</a>{% endif %}
-  <details class="menu">
-    <summary class="{{ 'on' if aktiv in ('verm','toepfe','bargeld','haus') }}">{{ _("Vermögen") }} <span class="pfeil">▾</span></summary>
-    <div class="menu-liste">
-      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">{{ _("Vermögen") }}</a>
-      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">{{ _("Spartöpfe") }}</a>
-      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">{{ _("Bargeld") }}</a>
-      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">{{ _("Haus") }}</a>{% endif %}
-    </div>
-  </details>
-  <details class="menu">
-    <summary class="{{ 'on' if aktiv in ('steuer','regeln','import','personen') }}">{{ _("Mehr") }} <span class="pfeil">▾</span></summary>
-    <div class="menu-liste">
-      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">{{ _("Steuer") }}</a>
-      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">{{ _("Regeln") }}</a>
-      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">{{ _("Import") }}</a>
-      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">{{ _("Personen") }}</a>{% endif %}
-    </div>
-  </details>
-  <details class="handy">
-    <summary>{{ _("☰ Menü") }}</summary>
-    <div class="handy-panel">
-      <a href="{{ url_for('fixkosten') }}" class="{{ 'on' if aktiv=='fix' }}">{{ _("Fixkosten") }}</a>
-      {% if ausgleich_nav %}<a href="{{ url_for('ausgleich') }}" class="{{ 'on' if aktiv=='ausgleich' }}">{{ _("Ausgleich") }}</a>{% endif %}
-      <a href="{{ url_for('vermoegen') }}" class="{{ 'on' if aktiv=='verm' }}">{{ _("Vermögen") }}</a>
-      <a href="{{ url_for('toepfe_seite') }}" class="{{ 'on' if aktiv=='toepfe' }}">{{ _("Spartöpfe") }}</a>
-      <a href="{{ url_for('bargeld') }}" class="{{ 'on' if aktiv=='bargeld' }}">{{ _("Bargeld") }}</a>
-      {% if haus_nav %}<a href="{{ url_for('haus') }}" class="{{ 'on' if aktiv=='haus' }}">{{ _("Haus") }}</a>{% endif %}
-      <a href="{{ url_for('steuer') }}" class="{{ 'on' if aktiv=='steuer' }}">{{ _("Steuer") }}</a>
-      <a href="{{ url_for('regeln_seite') }}" class="{{ 'on' if aktiv=='regeln' }}">{{ _("Regeln") }}</a>
-      <a href="{{ url_for('import_seite') }}" class="{{ 'on' if aktiv=='import' }}">{{ _("Import") }}</a>
-      {% if ist_admin %}<a href="{{ url_for('personen') }}" class="{{ 'on' if aktiv=='personen' }}">{{ _("Personen") }}</a>{% endif %}
-      <button type="button" class="sec" onclick="document.getElementById('maskBtn').click()">{{ _("👁 Werte verbergen / zeigen") }}</button>
-      {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" class="sprachform"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="sec" name="sprache" value="{{ code }}" lang="{{ code }}">🌐 {{ name }}</button></form>{% endfor %}
-      {% if person %}<a href="{{ url_for('profil') }}">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">{{ _("Abmelden") }}</a>{% endif %}
-    </div>
-  </details>
-  <span class="nav-rechts">
-    {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" class="sprachform"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="maskbtn sec" name="sprache" value="{{ code }}" lang="{{ code }}">🌐 {{ name }}</button></form>{% endfor %}
-    <button type="button" id="maskBtn" class="maskbtn sec" title="{{ _("Alle Beträge unscharf darstellen (z. B. zum Vorzeigen)") }}">{{ _("👁 Werte verbergen") }}</button>
-    {% if person %}<span class="nav-user"><a href="{{ url_for('profil') }}" class="{{ 'on' if aktiv=='profil' }}" title="{{ _("Mein Profil / Passwort ändern") }}">👤 {{ person['name'] }}</a><a href="{{ url_for('logout') }}">{{ _("Abmelden") }}</a></span>{% endif %}
-  </span>
+<body class="{{ 'mit-leiste' if person or not personen_modus }}">
+{% from "_icons.html" import ic %}
+{% set mit_leiste = person or not personen_modus %}
+{% if mit_leiste %}
+{% macro nl(endpunkt, schluessel, icon, text, extra='') -%}
+<a href="{{ url_for(endpunkt) }}" class="{{ 'on' if aktiv==schluessel }} {{ extra }}"{% if aktiv==schluessel %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}</span></a>
+{%- endmacro %}
+<aside class="leiste" id="leiste" aria-label="{{ _("Navigation") }}">
+  <a class="marke" href="{{ url_for('dashboard') }}"><i aria-hidden="true">€</i><span>Finanzen lokal</span></a>
+  <div class="leiste-gruppe">
+    {{ nl('dashboard', 'dash', 'home', _("Übersicht")) }}
+    {{ nl('analyse', 'analyse', 'chart', _("Auswertung")) }}
+    {{ nl('buchungen', 'buch', 'list', _("Buchungen")) }}
+    {{ nl('fixkosten', 'fix', 'repeat', _("Fixkosten")) }}
+    {% if ausgleich_nav %}{{ nl('ausgleich', 'ausgleich', 'users', _("Ausgleich")) }}{% endif %}
+  </div>
+  <div class="leiste-gruppe">
+    <div class="leiste-titel">{{ _("Vermögen") }}</div>
+    {{ nl('vermoegen', 'verm', 'trend', _("Vermögen")) }}
+    {{ nl('toepfe_seite', 'toepfe', 'jar', _("Spartöpfe")) }}
+    {{ nl('bargeld', 'bargeld', 'cash', _("Bargeld")) }}
+    {% if haus_nav %}{{ nl('haus', 'haus', 'house', _("Haus")) }}{% endif %}
+  </div>
+  <div class="leiste-gruppe">
+    <div class="leiste-titel">{{ _("Verwalten") }}</div>
+    {{ nl('steuer', 'steuer', 'doc', _("Steuer")) }}
+    {{ nl('regeln_seite', 'regeln', 'rule', _("Regeln")) }}
+    {{ nl('import_seite', 'import', 'upload', _("Import")) }}
+    {% if ist_admin %}{{ nl('personen', 'personen', 'people', _("Personen")) }}{% endif %}
+  </div>
+  <div class="leiste-fuss">
+    <button type="button" id="maskBtn" class="leiste-knopf" title="{{ _("Alle Beträge unscharf darstellen (z. B. zum Vorzeigen)") }}">{{ ic("eye") }}<span class="txt">{{ _("Werte verbergen") }}</span></button>
+    {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" class="sprachform"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="leiste-knopf" name="sprache" value="{{ code }}" lang="{{ code }}">{{ ic("globe") }}<span>{{ name }}</span></button></form>{% endfor %}
+    {% if person %}<div class="leiste-person">
+      <a href="{{ url_for('profil') }}" class="{{ 'on' if aktiv=='profil' }}" title="{{ _("Mein Profil / Passwort ändern") }}"><span class="avatar" aria-hidden="true">{{ person['name'][:1]|upper }}</span><span>{{ person['name'] }}</span></a>
+      <a href="{{ url_for('logout') }}" class="abmelden" title="{{ _("Abmelden") }}" aria-label="{{ _("Abmelden") }}">{{ ic("logout") }}</a>
+    </div>{% endif %}
+  </div>
+</aside>
+<div class="leiste-schleier" id="leisteSchleier" hidden></div>
+<nav class="tabs" aria-label="{{ _("Navigation") }}">
+  {{ nl('dashboard', 'dash', 'home', _("Übersicht")) }}
+  {{ nl('buchungen', 'buch', 'list', _("Buchungen")) }}
+  {{ nl('analyse', 'analyse', 'chart', _("Auswertung")) }}
+  {{ nl('vermoegen', 'verm', 'trend', _("Vermögen")) }}
+  <button type="button" id="mehrBtn" aria-controls="leiste" aria-expanded="false" class="{{ 'on' if aktiv not in ('dash','buch','analyse','verm') }}">{{ ic("dots") }}<span>{{ _("Mehr") }}</span></button>
 </nav>
 {% endif %}
 <main>
@@ -73,12 +70,16 @@
   {% block content %}{% endblock %}
 </main>
 <script>
-document.addEventListener("click", function (e) {
-  document.querySelectorAll("nav details[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
-});
-document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape") document.querySelectorAll("nav details[open]").forEach(function (d) { d.removeAttribute("open"); });
-});
+(function () {
+  const leiste = document.getElementById("leiste"), knopf = document.getElementById("mehrBtn"), schleier = document.getElementById("leisteSchleier");
+  if (!leiste || !knopf) return;
+  function setze(offen) {
+    leiste.classList.toggle("offen", offen); schleier.hidden = !offen; knopf.setAttribute("aria-expanded", String(offen));
+  }
+  knopf.addEventListener("click", () => setze(!leiste.classList.contains("offen")));
+  schleier.addEventListener("click", () => setze(false));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") setze(false); });
+})();
 </script>
 <script src="{{ url_for('static', filename='maske.js') }}?v={{ version }}"></script>
 <script src="{{ url_for('static', filename='charts.js') }}?v={{ version }}"></script>

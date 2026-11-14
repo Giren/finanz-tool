@@ -309,3 +309,20 @@ function sankeyZeichnen(host, data, H, feste) {
   });
   host.appendChild(svg);
 }
+
+// --- Mini-Verlauf (Sparkline) für Kennzahlen: <span class="spark" data-werte="[..]" data-farbe="var(--pos)"> ----------
+function sparks(root = document) {
+  root.querySelectorAll(".spark[data-werte]").forEach(host => {
+    let w; try { w = JSON.parse(host.dataset.werte); } catch (e) { return; }
+    if (!Array.isArray(w) || w.length < 2) return;
+    const W = 64, H = 22, P = 3, mx = Math.max(...w), mn = Math.min(...w), sp = (mx - mn) || 1;
+    const X = i => P + (W - 2 * P) * i / (w.length - 1), Y = v => H - P - (H - 2 * P) * (v - mn) / sp;
+    const farbe = host.dataset.farbe || "var(--accent)";
+    const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, "aria-hidden": "true"}, null);
+    const pts = w.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+    el("polygon", {points: `${X(0)},${H - P} ${pts.join(" ")} ${X(w.length - 1)},${H - P}`, fill: farbe, opacity: .12}, svg);
+    el("polyline", {points: pts.join(" "), fill: "none", stroke: farbe, "stroke-width": 1.7, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+    el("circle", {cx: X(w.length - 1), cy: Y(w[w.length - 1]), r: 2.4, fill: farbe}, svg);
+    host.innerHTML = ""; host.appendChild(svg);
+  });
+}

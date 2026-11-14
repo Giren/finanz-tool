@@ -317,3 +317,12 @@ NEU IN VERSION 1.9.6
   Zeiträume passten nicht zum Gehaltsrhythmus und haben die übrigen Ausgaben zu hoch angesetzt.
 - Monatsbilanz: Beim Vergleich mit dem echten Verlauf steht jetzt auch, was regelmäßig tatsächlich ein- und ausging,
   verglichen mit dem Eingeplanten (z. B. Urlaubsgeld).
+
+NEU IN VERSION 1.10.0
+- Neuer Look: Am Computer steht die Navigation jetzt als Seitenleiste links, gruppiert nach Alltag, Vermögen und
+  Verwalten, mit Icons statt Emojis. Auf dem Handy gibt es unten eine feste Leiste mit Übersicht, Buchungen,
+  Auswertung, Vermögen und "Mehr" (öffnet alle übrigen Seiten, Sprache und "Werte verbergen").
+- Übersicht: Ganz oben steht, was bis zum nächsten Gehalt voraussichtlich auf dem Girokonto bleibt, daneben die
+  Vorschau. Die Kennzahlen zeigen einen kleinen Verlauf der letzten Perioden und, bei abgeschlossenen Perioden,
+  die Veränderung zur Vorperiode. "Auffälligkeiten" heißt jetzt "Bitte kurz prüfen".
+- Ruhigere Farben, Karten, Knöpfe und Umschalter auf allen Seiten.
