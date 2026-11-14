@@ -334,3 +334,12 @@ NEU IN VERSION 1.10.1
 - Vorschau Girokonto: Feste Termine, Monatsbilanz und "Alles Übrige" öffnen sich jetzt in einem Panel von rechts
   (auf dem Handy von unten), statt die Übersicht zu verlängern. Weicht die Monatsbilanz vom echten Verlauf ab,
   steht "weicht ab" am Knopf.
+
+NEU IN VERSION 1.11.0
+- Schnellsuche: "Suchen" oben in der Seitenleiste oder Cmd+K (Windows: Strg+K) bzw. die Taste "/" öffnet eine Suche über
+  Seiten, Kategorien und Buchungen. Pfeiltasten wählen aus, Enter öffnet. Unten steht immer "Alle Buchungen mit ...
+  anzeigen". Auf dem Handy steckt die Suche unter "Mehr".
+- Darstellung: In der Seitenleiste lässt sich zwischen Auto (folgt dem Gerät), Hell und Dunkel umschalten. Die Wahl
+  gilt für diesen Browser.
+- Meldungen wie "Regel gespeichert" erscheinen jetzt unten rechts als Einblendung und verschwinden nach einigen
+  Sekunden. Lange Meldungen bleiben stehen, bis man sie schließt.

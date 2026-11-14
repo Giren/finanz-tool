@@ -80,7 +80,9 @@ _PLATZHALTER = re.compile(r"\{(\w+)\}")
 # Texte, die charts.js und maske.js im Browser brauchen
 JS_TEXTE = ["Ausgaben", "Keine Daten vorhanden.", "Klick: Buchungen anzeigen", "Buchungen dieser Kategorie anzeigen", "keine Werte",
             "Summe", "Noch keine Stände vorhanden.", "Woher", "Verfügbar", "Wohin", "← seitlich wischen →", "Diagramm", "Liste",
-            "{p} von „{n}“", "Gesamt", "Werte zeigen", "Werte verbergen"]
+            "{p} von „{n}“", "Gesamt", "Werte zeigen", "Werte verbergen",
+            "Darstellung: Auto", "Darstellung: Hell", "Darstellung: Dunkel", "Seiten", "Kategorien", "Buchungen",
+            "Alle Buchungen mit „{q}“ anzeigen", "Nichts gefunden.", "Strg K"]
 
 
 def sprache():
@@ -1733,6 +1735,24 @@ def analyse_monat():
 
 def topf_optionen():
     return db().execute(f"SELECT t.id, t.name FROM toepfe t JOIN konten k ON k.id=t.konto_id WHERE {kin()} ORDER BY t.name").fetchall()
+
+
+@app.route("/suche")
+def suche():
+    """Schnellsuche (⌘K): passende Kategorien und die neuesten passenden Buchungen als JSON. Seiten sucht der Browser selbst."""
+    q = request.args.get("q", "").strip()
+    if len(q) < 2:
+        return jsonify({"kategorien": [], "buchungen": []})
+    ql = q.lower()
+    kats = [{"name": tr(k), "farbe": kat_farbe(k), "href": url_for("buchungen", kategorie=k)}
+            for k in ALLE_KATEGORIEN if ql in k.lower() or ql in tr(k).lower()][:5]
+    rows = db().execute("""SELECT b.datum, b.gegenpartei, b.zweck, b.betrag, b.kategorie FROM buchungen b JOIN konten k ON k.id=b.konto_id
+        WHERE """ + kin() + """ AND k.haus=0 AND k.typ!='darlehen' AND (lower(b.gegenpartei) LIKE ? OR lower(b.zweck) LIKE ?)
+        ORDER BY b.datum DESC, b.id DESC LIMIT 8""", [f"%{ql}%"] * 2).fetchall()
+    buch = [{"datum": lang_datum(r["datum"]), "name": r["gegenpartei"] or r["zweck"] or "–", "zweck": r["zweck"] if r["gegenpartei"] else "",
+             "betrag": eur(r["betrag"]), "neg": r["betrag"] < 0, "kat": tr(r["kategorie"]), "farbe": kat_farbe(r["kategorie"]),
+             "href": url_for("buchungen", q=r["gegenpartei"] or r["zweck"] or "", von=r["datum"], bis=r["datum"])} for r in rows]
+    return jsonify({"kategorien": kats, "buchungen": buch, "alle": url_for("buchungen", q=q)})
 
 
 @app.route("/buchungen")

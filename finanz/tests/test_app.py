@@ -440,6 +440,18 @@ class Seiten(Basis):
         self.saldo("2026-10-20", 1600.0)
         self.pruefe_alle()
 
+    def test_schnellsuche(self):
+        self.buchung("2026-10-03", -42.18, "Lebensmittel", gp="REWE Markt")
+        self.buchung("2026-10-09", -12.5, "Lebensmittel", gp="Bäcker")
+        self.assertEqual(self.client.get("/suche?q=r").get_json(), {"kategorien": [], "buchungen": []})   # zu kurz
+        d = self.client.get("/suche?q=rewe").get_json()
+        self.assertEqual([b["name"] for b in d["buchungen"]], ["REWE Markt"])
+        self.assertEqual(d["buchungen"][0]["betrag"], "-42,18 €")
+        self.assertIn("q=rewe", d["alle"])
+        d = self.client.get("/suche?q=lebensm").get_json()
+        self.assertEqual([k["name"] for k in d["kategorien"]], ["Lebensmittel"])
+        self.assertEqual(d["kategorien"][0]["farbe"], "var(--c1)")
+
 
 class SteuerCheck(Basis):
     def auswertung(self, jahr="2025"):

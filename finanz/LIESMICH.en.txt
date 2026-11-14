@@ -339,3 +339,11 @@ NEW IN VERSION 1.10.1
 - Checking account forecast: fixed dates, monthly balance and "Alles Übrige" (everything else) now open in a panel
   from the right (from the bottom on a phone) instead of making the overview longer. If the monthly balance differs
   from the actual development, the button says "weicht ab" (differs).
+
+NEW IN VERSION 1.11.0
+- Quick search: "Suchen" (Search) at the top of the sidebar, Cmd+K (Windows: Ctrl+K) or the "/" key opens a search
+  across pages, categories and transactions. Arrow keys select, Enter opens. The last entry always shows all matching
+  transactions. On a phone, search is under "Mehr" (More).
+- Appearance: The sidebar switches between Auto (follows the device), Light and Dark. The choice applies to this browser.
+- Messages such as "Regel gespeichert" (rule saved) now appear at the bottom right and disappear after a few seconds.
+  Long messages stay until closed.
