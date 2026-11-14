@@ -1433,7 +1433,18 @@ KAT_FARBE = {"Lebensmittel": "var(--c1)", "Gesundheit": "var(--c2)", "Urlaub": "
              "Freizeit / Shopping": "var(--c5)", "Geschenke": "var(--c6)", "Wohnen & Kredit": "var(--c8)",
              "Mobilität": "var(--c9)", "Versicherung & Gebühren": "var(--c10)", "Sonstiges": "var(--c7)",
              "Gemeinsame Freizeit": "var(--c5)", "Gemeinsame Geschenke": "var(--c6)", "Für den anderen": "var(--c11)",
-             "Unkategorisiert": "var(--muted)"}
+             "Unkategorisiert": "var(--warn)"}
+EIGENE_FARBEN = ["var(--c12)", "var(--c13)", "var(--c14)", "var(--c15)"]
+
+
+def kat_farbe(k):
+    """Feste Farbe je Kategorie, überall gleich (Diagramme, Tabellen). Eigene Kategorien: stabil aus dem Namen."""
+    if k in KAT_FARBE:
+        return KAT_FARBE[k]
+    return EIGENE_FARBEN[int(hashlib.md5(k.encode("utf-8")).hexdigest(), 16) % len(EIGENE_FARBEN)]
+
+
+app.jinja_env.globals["kat_farbe"] = kat_farbe
 
 
 def saldo_am(konto_id, datum):
@@ -1495,7 +1506,7 @@ def sankey_daten(einnahmen, gehalt, kat, sparen, je_topf, rest, von, bis, umb=0.
                ("Guthaben aus Vorperiode", -rest, "var(--muted)", None),
                ("Interne Umbuchung", -umb, "var(--muted)", None)]
     quellen = [q for q in quellen if q[1] > eps]
-    ziele = [(k, v, KAT_FARBE.get(k, "var(--c7)"), url_for("buchungen", kategorie=k, von=von, bis=bis))
+    ziele = [(k, v, kat_farbe(k), url_for("buchungen", kategorie=k, von=von, bis=bis))
              for k, v in sorted(kat.items(), key=lambda x: -x[1]) if v > eps]
     if sparen > eps:
         ziele.append(("Sparen", sparen, "var(--c11)", url_for("buchungen", kategorie="Sparen", von=von, bis=bis, typ="giro")))
@@ -1555,7 +1566,7 @@ def dashboard():
         WHERE k.typ='giro' AND b.kategorie='Unkategorisiert' AND """ + kein()).fetchone()["c"]
     sparquote = (d["sparen"] / d["einnahmen"] * 100) if d["einnahmen"] > 0 else 0
     daten = {
-        "donut": [{"label": tr(k), "wert": round(v, 2),
+        "donut": [{"label": tr(k), "wert": round(v, 2), "farbe": kat_farbe(k),
                    "href": url_for("buchungen", kategorie=k, von=cur["start"], bis=cur["end"])} for k, v in donut],
         "verlauf": {
             "labels": [p["kurz"] for p in verlauf],
@@ -1564,7 +1575,7 @@ def dashboard():
             "sparen": [round(stats[p["start"]]["sparen"], 2) for p in verlauf],
         },
         "fokus": {"labels": [p["kurz"] for p in verlauf],
-                  "serien": [{"name": tr(f["name"]), "werte": [round(w, 2) for w in f["werte"]]} for f in fokus]},
+                  "serien": [{"name": tr(f["name"]), "farbe": kat_farbe(f["name"]), "werte": [round(w, 2) for w in f["werte"]]} for f in fokus]},
     }
     rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
     sp = sparen_detail(cur["start"], cur["end"])
@@ -1628,12 +1639,12 @@ def analyse_zeitraum():
     lang = z == "gesamt" and modus == "gehalt"        # mehrere Jahre: Datum mit Jahr beschriften
     labels = [lang_datum(p["start"]) if lang else p["kurz"] for p in pers]
     daten = {
-        "donut": [{"label": tr(k), "wert": round(v, 2), "href": url_for("buchungen", kategorie=k, von=von, bis=bis)} for k, v in donut],
+        "donut": [{"label": tr(k), "wert": round(v, 2), "farbe": kat_farbe(k), "href": url_for("buchungen", kategorie=k, von=von, bis=bis)} for k, v in donut],
         "verlauf": {"labels": labels,
                     "einnahmen": [round(stats[p["start"]]["einnahmen"], 2) for p in pers],
                     "ausgaben": [round(stats[p["start"]]["ausgaben"], 2) for p in pers],
                     "sparen": [round(stats[p["start"]]["sparen"], 2) for p in pers]},
-        "fokus": {"labels": labels, "serien": [{"name": tr(k), "werte": [round(stats[p["start"]]["kat"].get(k, 0.0), 2) for p in pers]} for k in FOKUS]},
+        "fokus": {"labels": labels, "serien": [{"name": tr(k), "farbe": kat_farbe(k), "werte": [round(stats[p["start"]]["kat"].get(k, 0.0), 2) for p in pers]} for k in FOKUS]},
     }
     rest = summe["einnahmen"] - summe["ausgaben"] - summe["sparen"] - summe["umb"]
     sp = sparen_detail(von, bis)
@@ -1708,7 +1719,7 @@ def analyse_monat():
     rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
     sp = sparen_detail(von, cur["end"])
     donut = sorted([(k, v) for k, v in d["kat"].items() if v > 0], key=lambda x: -x[1])
-    daten = {"donut": [{"label": tr(k), "wert": round(v, 2), "href": url_for("buchungen", kategorie=k, von=von, bis=cur["end"])} for k, v in donut],
+    daten = {"donut": [{"label": tr(k), "wert": round(v, 2), "farbe": kat_farbe(k), "href": url_for("buchungen", kategorie=k, von=von, bis=cur["end"])} for k, v in donut],
              "sankey": sankey_daten(d["einnahmen"], d["gehalt"], d["kat"], d["sparen"], sp["je_topf"], rest, von, cur["end"], d["umb"])}
     kats = sorted([(k, v) for k, v in d["kat"].items() if abs(v) > 0.004], key=lambda x: -x[1])
     anteil_basis = d["ausgaben"]

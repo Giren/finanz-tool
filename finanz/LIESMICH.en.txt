@@ -331,3 +331,11 @@ NEW IN VERSION 1.10.0
   forecast. The key figures show a small trend over the last periods and, for completed periods, the change from the
   previous period. "Auffälligkeiten" is now called "Bitte kurz prüfen" (please check).
 - Calmer colours, cards, buttons and switches on all pages.
+
+NEW IN VERSION 1.10.1
+- Every category now has the same colour everywhere: in the expenses donut, the money flow, the focus chart and as a
+  dot in the category tables (overview, analysis, month). Custom categories get a fixed colour derived from their name.
+  "Unkategorisiert" (uncategorised) is marked orange.
+- Checking account forecast: fixed dates, monthly balance and "Alles Übrige" (everything else) now open in a panel
+  from the right (from the bottom on a phone) instead of making the overview longer. If the monthly balance differs
+  from the actual development, the button says "weicht ab" (differs).

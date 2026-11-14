@@ -336,3 +336,40 @@ table.pruefliste button.sec{padding:4px 12px;font-size:13px}
 /* Anmeldung ohne Seitenleiste */
 .login .marke{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;margin:0 0 16px}
 .login .marke i{width:32px;height:32px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center;font-style:normal}
+
+/* v1.10.1: feste Kategoriefarben, Vorschau-Erklärungen im Seitenpanel */
+:root{--c12:#a0522d;--c13:#5f8f3a;--c14:#c2477a;--c15:#3f7f9f}
+@media (prefers-color-scheme:dark){:root{--c12:#d08a5e;--c13:#8cc06a;--c14:#ec7aa8;--c15:#6fb3d6}}
+.katpunkt{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:8px;vertical-align:1px;flex:none}
+
+.panelknoepfe{display:flex;flex-wrap:wrap;gap:8px}
+button.panelknopf{display:inline-flex;align-items:center;gap:8px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:13.5px;font-weight:500;text-align:left}
+button.panelknopf:hover{filter:none;border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+button.panelknopf .ic{color:var(--muted)}
+.hero-mehr{padding:14px 20px 16px}
+.hero-mehr .warn{margin:0 0 10px}
+
+dialog.panel{position:fixed;inset:0 0 0 auto;margin:0;height:100%;max-height:100%;width:min(560px,100%);max-width:100%;border:0;border-left:1px solid var(--line);
+  padding:0;background:var(--card);color:var(--text);box-shadow:-20px 0 50px rgba(0,0,0,.25);display:none;flex-direction:column}
+dialog.panel[open]{display:flex}
+dialog.panel::backdrop{background:rgba(10,14,22,.45)}
+.panel-kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);
+  padding-top:max(16px,env(safe-area-inset-top,0px))}
+.panel-kopf h2{margin:0;font-size:17px}
+.panel-zu{padding:4px 10px;font-size:14px;line-height:1.4}
+.panel-inhalt{overflow-y:auto;padding:4px 20px max(20px,env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+.panel-abschnitt{padding:14px 0 10px;border-bottom:1px solid var(--line);scroll-margin-top:8px}
+.panel-abschnitt h3{font-size:14.5px;margin:0 0 8px;font-weight:650}
+.panel-abschnitt.ziel h3{color:var(--accent)}
+.panel-abschnitt table td,.panel-abschnitt table th{font-size:13.5px}
+@media (prefers-reduced-motion:no-preference){dialog.panel[open]{animation:panelRein .2s ease-out}}
+@keyframes panelRein{from{transform:translateX(40px);opacity:.6}to{transform:none;opacity:1}}
+@media (max-width:640px){
+  dialog.panel{inset:auto 0 0 0;width:100%;height:auto;max-height:88vh;border-left:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0}
+  .hero-mehr{padding:12px 14px 14px}
+  button.panelknopf{width:100%}
+  @media (prefers-reduced-motion:no-preference){dialog.panel[open]{animation-name:panelHoch}}
+}
+@keyframes panelHoch{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+.panel-abschnitt td.r,.panel-abschnitt th.r{white-space:nowrap}
+@media (max-width:640px){.panel-abschnitt table td,.panel-abschnitt table th{font-size:12.5px;padding:7px 3px}.panel-inhalt{padding-left:14px;padding-right:14px}}

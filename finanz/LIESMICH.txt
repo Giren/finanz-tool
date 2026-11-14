@@ -326,3 +326,11 @@ NEU IN VERSION 1.10.0
   Vorschau. Die Kennzahlen zeigen einen kleinen Verlauf der letzten Perioden und, bei abgeschlossenen Perioden,
   die Veränderung zur Vorperiode. "Auffälligkeiten" heißt jetzt "Bitte kurz prüfen".
 - Ruhigere Farben, Karten, Knöpfe und Umschalter auf allen Seiten.
+
+NEU IN VERSION 1.10.1
+- Jede Kategorie hat jetzt überall dieselbe Farbe: im Ausgaben-Kreisdiagramm, im Geldfluss, in den Schwerpunkten und
+  als Punkt in den Kategorietabellen (Übersicht, Auswertung, Monat). Eigene Kategorien bekommen eine feste Farbe aus
+  ihrem Namen. "Unkategorisiert" ist orange markiert.
+- Vorschau Girokonto: Feste Termine, Monatsbilanz und "Alles Übrige" öffnen sich jetzt in einem Panel von rechts
+  (auf dem Handy von unten), statt die Übersicht zu verlängern. Weicht die Monatsbilanz vom echten Verlauf ab,
+  steht "weicht ab" am Knopf.

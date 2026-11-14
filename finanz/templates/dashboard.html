@@ -57,18 +57,28 @@
     <div id="vorschau"></div>
   </div>
   <div class="hero-mehr">
+  {% set bz = vorschau.bilanz %}
   {% if vorschau.minus_ab %}<div class="warn">{{ _("Achtung: Ab {d} geht das Girokonto voraussichtlich ins Minus (tiefster Stand {b} am {t}).", d=lang_datum(vorschau.minus_ab), b=vorschau.tiefst[0]|eur, t=lang_datum(vorschau.tiefst[1])) }}</div>{% endif %}
-  <details style="margin-top:8px">
-    <summary style="cursor:pointer" class="muted">{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }})</summary>
+    <div class="panelknoepfe">
+    <button type="button" class="panelknopf" data-panel="p-termine" aria-haspopup="dialog">{{ ic("clock", 16) }}<span>{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }})</span></button>
+    <button type="button" class="panelknopf" data-panel="p-bilanz" aria-haspopup="dialog">{{ ic("repeat", 16) }}<span>{{ _("Monatsbilanz der Vorschau: {b} pro Monat", b=(('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur))) }}</span> {% if bz.abweichung %}<span class="chip warnung">{{ _("weicht ab") }}</span>{% endif %}</button>
+    <button type="button" class="panelknopf" data-panel="p-uebrig" aria-haspopup="dialog">{{ ic("list", 16) }}<span>{{ _("Alles Übrige: täglich etwa {b}", b=vorschau.pro_tag|eur) if vorschau.pro_tag >= 0 else _("Alles Übrige: täglich etwa {b} mehr", b=(-vorschau.pro_tag)|eur) }}</span></button>
+    </div>
+  </div>
+</section>
+<dialog class="panel" id="vorschauPanel" aria-labelledby="panelTitel">
+  <div class="panel-kopf"><h2 id="panelTitel">{{ _("So rechnet die Vorschau") }}</h2><button type="button" class="sec panel-zu" aria-label="{{ _("Schließen") }}">✕</button></div>
+  <div class="panel-inhalt">
+    <section id="p-termine" class="panel-abschnitt">
+      <h3>{{ _("Feste Termine der nächsten 30 Tage") }} ({{ vorschau.termine|length }})</h3>
     <table style="margin-top:6px">
       {% for t in vorschau.termine %}<tr><td style="white-space:nowrap">{{ lang_datum(t.datum) }}</td><td>{{ t.name }}</td><td class="muted">{{ t.kat|kat }}</td><td class="r {{ 'pos' if t.betrag > 0 }}">{{ t.betrag|eur }}</td></tr>{% else %}<tr><td class="muted">{{ _("Keine erkannt.") }}</td></tr>{% endfor %}
       {% if vorschau.termine_seit %}<tr class="sub"><td colspan="4">{{ _("Seit dem letzten Import vermutlich schon gebucht") }}</td></tr>
       {% for t in vorschau.termine_seit %}<tr><td style="white-space:nowrap">{{ lang_datum(t.datum) }}</td><td>{{ t.name }}</td><td class="muted">{{ t.kat|kat }}</td><td class="r {{ 'pos' if t.betrag > 0 }}">{{ t.betrag|eur }}</td></tr>{% endfor %}{% endif %}
     </table>
-  </details>
-  {% set bz = vorschau.bilanz %}
-  <details style="margin-top:6px" {{ 'open' if bz.abweichung }}>
-    <summary style="cursor:pointer" class="muted">{{ _("Monatsbilanz der Vorschau: {b} pro Monat", b=(('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur))) }}</summary>
+    </section>
+    <section id="p-bilanz" class="panel-abschnitt">
+      <h3>{{ _("Monatsbilanz der Vorschau: {b} pro Monat", b=(('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur))) }}</h3>
     {% if bz.abweichung %}<div class="warn" style="margin-top:6px">{{ _("Die Vorschau rechnet mit {v} pro Monat, euer Girokonto hat sich in den letzten {n} Monaten aber um {t} pro Monat verändert (ohne Einmaliges). Der Unterschied kommt von den regelmäßigen Zahlungen: unten steht, was tatsächlich kam und was eingeplant ist (z. B. Urlaubsgeld oder eine geänderte Sparrate).", v=(('+' if bz.ergebnis > 0.005 else '') ~ (bz.ergebnis|eur)), n=bz.tats.monate, t=(('+' if bz.tats.ohne > 0.005 else '') ~ (bz.tats.ohne|eur))) }}</div>{% endif %}
     <table style="margin-top:6px">
       <tr class="sub"><td colspan="3">{{ _("Regelmäßige Eingänge") }}</td><td class="r pos"><b>+{{ bz.summe_ein|eur }}</b></td></tr>
@@ -83,9 +93,9 @@
       <tr><td colspan="3" class="muted">{{ _("mit Einmaligem") }}</td><td class="r muted">{{ ('+' if bz.tats.roh > 0.005 else '') ~ (bz.tats.roh|eur) }}</td></tr>{% endif %}
     </table>
     <p class="muted" style="font-size:12px;margin:6px 0 0">{{ _("Beträge pro Monat umgerechnet (vierteljährliche Zahlungen also ein Drittel). Ist hier etwas falsch, etwa eine Zahlung, die es nicht mehr gibt: unter Fixkosten ausblenden.") }}</p>
-  </details>
-  <details style="margin-top:6px">
-    <summary style="cursor:pointer" class="muted">{{ _("Alles Übrige: täglich etwa {b}", b=vorschau.pro_tag|eur) if vorschau.pro_tag >= 0 else _("Alles Übrige: täglich etwa {b} mehr", b=(-vorschau.pro_tag)|eur) }} · {{ _("so wird gerechnet") }}</summary>
+    </section>
+    <section id="p-uebrig" class="panel-abschnitt">
+      <h3>{{ _("Alles Übrige: täglich etwa {b}", b=vorschau.pro_tag|eur) if vorschau.pro_tag >= 0 else _("Alles Übrige: täglich etwa {b} mehr", b=(-vorschau.pro_tag)|eur) }}</h3>
     {% if vorschau.bilanz.rechenart == 'zyklen' %}<p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Einzelbuchungen ab {g} gelten als einmalig und zählen nicht. Gerechnet wird über die letzten ganzen Gehaltszyklen (Gehaltseingang bis Tag vor dem nächsten), davon der Durchschnitt.", g=1000|eur) }}</p>
     {% else %}<p class="muted" style="font-size:13px;margin:6px 0">{{ _("Alle Buchungen des Girokontos, die zu keiner regelmäßigen Zahlung gehören: Abgänge minus Eingänge (auch Geld vom Tagesgeld zurück, Ausgleich, Erstattungen). Einzelbuchungen ab {g} gelten als einmalig und zählen nicht. Von den letzten bis zu sechs 30-Tage-Zeiträumen zählt der mittlere (Median, markiert), geteilt durch 30.", g=1000|eur) }}</p>{% endif %}
     <table>
@@ -94,10 +104,10 @@
         {% for e in b.einmalig %}<br><span class="muted" style="font-size:12px">{{ _("ausgeklammert:") }} {{ lang_datum(e.datum) }} {{ e.name }} {{ e.betrag|eur }}</span>{% endfor %}</td>
         <td class="r">{{ b.aus|eur }}</td><td class="r">{{ b.ein|eur }}</td><td class="r"><b>{{ (-b.netto)|eur }}</b></td></tr>{% endfor %}
     </table>
-  </details>
+    </section>
   <p class="muted" style="margin:8px 0 0;font-size:12px">{{ _("Ab dem Kontostand vom {d} (letzter Import). Regelmäßige Zahlungen kommen zum erwarteten Termin, alles Übrige gleichmäßig verteilt. Eine Schätzung, keine Garantie.", d=lang_datum(vorschau.ref)) }}{% if vorschau.versatz %} {{ _("Bis heute ({n} Tage seit dem Import) ist der Stand hochgerechnet; ein neuer Import macht ihn wieder genau.", n=vorschau.versatz) }}{% endif %}{% if vorschau.zu_alt %} <b>{{ _("Der letzte Import ist {n} Tage alt, das ist zu lange zum Hochrechnen. Die Vorschau beginnt deshalb am {d}.", n=vorschau.alt_tage, d=lang_datum(vorschau.ref)) }}</b>{% endif %}</p>
   </div>
-</section>
+</dialog>
 {% endif %}
 
 {% set vl = daten.verlauf %}
@@ -150,15 +160,15 @@
   <table>
     <tr><th>{{ _("Kategorie") }}</th><th class="r">{{ _("Diese Periode") }}</th><th class="r">{{ _("Jahr") }} {{ jahr }}</th><th style="width:30%">{{ _("Anteil an den Ausgaben") }}</th></tr>
     {% for f in fokus %}<tr>
-      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=cur.start, bis=cur.end) }}">{{ f.name|kat }}</a></td>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=cur.start, bis=cur.end) }}"><i class="katpunkt" style="background:{{ kat_farbe(f.name) }}"></i>{{ f.name|kat }}</a></td>
       <td class="r">{{ f.monat|eur }}</td><td class="r">{{ f.jahr|eur }}</td>
-      <td><div class="bar"><div style="width:{{ (f.monat / d.ausgaben * 100) if d.ausgaben else 0 }}%"></div></div></td>
+      <td><div class="bar"><div style="width:{{ (f.monat / d.ausgaben * 100) if d.ausgaben else 0 }}%;background:{{ kat_farbe(f.name) }}"></div></div></td>
     </tr>{% endfor %}
     {% if weitere %}<tr class="sub"><td colspan="4">{{ _("Weitere Kategorien") }}</td></tr>
     {% for f in weitere %}<tr>
-      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=cur.start, bis=cur.end) }}">{{ f.name|kat }}</a></td>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=cur.start, bis=cur.end) }}"><i class="katpunkt" style="background:{{ kat_farbe(f.name) }}"></i>{{ f.name|kat }}</a></td>
       <td class="r">{{ f.monat|eur }}</td><td class="r">{{ f.jahr|eur }}</td>
-      <td><div class="bar"><div style="width:{{ (f.monat / d.ausgaben * 100) if d.ausgaben and f.monat > 0 else 0 }}%"></div></div></td>
+      <td><div class="bar"><div style="width:{{ (f.monat / d.ausgaben * 100) if d.ausgaben and f.monat > 0 else 0 }}%;background:{{ kat_farbe(f.name) }}"></div></div></td>
     </tr>{% endfor %}{% endif %}
     <tr><td><b>{{ _("Summe Ausgaben") }}</b></td><td class="r"><b>{{ d.ausgaben|eur }}</b></td><td class="r"><b>{{ ((fokus|sum(attribute='jahr')) + (weitere|sum(attribute='jahr')))|eur }}</b></td><td></td></tr>
   </table>
@@ -171,6 +181,17 @@
 {% block scripts %}{% if not leer %}
 <script>
 const D = {{ daten|tojson }};
+const panel = document.getElementById("vorschauPanel");
+if (panel) {
+  document.querySelectorAll("[data-panel]").forEach(k => k.addEventListener("click", () => {
+    if (typeof panel.showModal === "function") panel.showModal(); else panel.setAttribute("open", "");
+    const ziel = document.getElementById(k.dataset.panel);
+    panel.querySelectorAll(".panel-abschnitt").forEach(a => a.classList.toggle("ziel", a === ziel));
+    if (ziel) ziel.scrollIntoView({block: "start"});
+  }));
+  panel.querySelector(".panel-zu").addEventListener("click", () => panel.close());
+  panel.addEventListener("click", e => { if (e.target === panel) panel.close(); });   // Klick neben das Panel schließt
+}
 document.querySelectorAll("form.aok").forEach((f) => f.addEventListener("submit", async (e) => {
   e.preventDefault();
   const r = await fetch(f.action, {method: "POST", body: new FormData(f), headers: {"X-Requested-With": "fetch"}});
@@ -192,5 +213,5 @@ balken(document.getElementById("verlauf"), D.verlauf.labels, [
   {name: {{ _("Ausgaben")|tojson }}, werte: D.verlauf.ausgaben, farbe: "var(--neg)"},
   {name: {{ _("Gespart")|tojson }}, werte: D.verlauf.sparen, farbe: "var(--c1)"}]);
 balken(document.getElementById("fokus"), D.fokus.labels,
-  D.fokus.serien.map((s, i) => ({name: s.name, werte: s.werte, farbe: `var(--c${i + 1})`})), 280, {summe: true});
+  D.fokus.serien.map((s, i) => ({name: s.name, werte: s.werte, farbe: s.farbe || `var(--c${i + 1})`})), 280, {summe: true});
 </script>{% endif %}{% endblock %}

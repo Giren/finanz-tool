@@ -55,7 +55,7 @@ function donut(host, daten, titel = tx("Ausgaben")) {
   const R = 90, r = 56, cx = 110, cy = 110;
   let w0 = -Math.PI / 2;
   daten.forEach((d, i) => {
-    const farbe = FARBEN[i % FARBEN.length], anteil = (d.wert / summe * 100).toFixed(1).replace(".", ",");
+    const farbe = d.farbe || FARBEN[i % FARBEN.length], anteil = (d.wert / summe * 100).toFixed(1).replace(".", ",");
     const w = d.wert / summe * Math.PI * 2 - (daten.length > 1 ? 0.01 : 0);
     const w1 = w0 + w, gross = w > Math.PI ? 1 : 0;
     const p = (rad, a) => [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
@@ -76,7 +76,7 @@ function donut(host, daten, titel = tx("Ausgaben")) {
   wrap.appendChild(svg);
   const l = document.createElement("div"); l.style.minWidth = "200px"; l.style.flex = "1";
   daten.forEach((d, i) => {
-    const farbe = FARBEN[i % FARBEN.length];
+    const farbe = d.farbe || FARBEN[i % FARBEN.length];
     const zeile = document.createElement(d.href ? "a" : "div");
     zeile.className = "dl" + (d.href ? " link" : "");
     if (d.href) { zeile.href = d.href; zeile.title = tx("Buchungen dieser Kategorie anzeigen"); }

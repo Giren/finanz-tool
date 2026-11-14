@@ -222,7 +222,7 @@ class Vorschau(Basis):
         self.assertEqual(len(v["bloecke"]), 3)        # Gehaltszyklen Juli, August, September (Oktober läuft noch)
         self.assertEqual(v["bilanz"]["rechenart"], "zyklen")
         self.assertEqual(sum(b["ein"] for b in v["bloecke"]), 500.0 + 700.0)   # Rückholungen Aug. und Sep. zählen mit
-        self.assertIn("so wird gerechnet", self.text("/?modus=monat"))
+        self.assertIn("So rechnet die Vorschau", self.text("/?modus=monat"))
 
     def test_autokauf_verzerrt_die_vorschau_nicht(self):
         self.haushalt()

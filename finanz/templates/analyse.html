@@ -52,13 +52,13 @@
   <table>
     <tr><th>{{ _("Kategorie") }}</th><th class="r">{{ _("Summe") }}</th><th class="r">{{ _("Ø je Periode") }}</th><th style="width:30%">{{ _("Anteil an den Ausgaben") }}</th></tr>
     {% for f in zeilen %}<tr>
-      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=von, bis=bis) }}">{{ f.name|kat }}</a></td>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=von, bis=bis) }}"><i class="katpunkt" style="background:{{ kat_farbe(f.name) }}"></i>{{ f.name|kat }}</a></td>
       <td class="r">{{ f.summe|eur }}</td><td class="r">{{ f.schnitt|eur }}</td>
       <td><div class="bar"><div style="width:{{ (f.summe / summe.ausgaben * 100) if summe.ausgaben > 0 and f.summe > 0 else 0 }}%"></div></div></td>
     </tr>{% endfor %}
     {% if weitere %}<tr class="sub"><td colspan="4">{{ _("Weitere Kategorien") }}</td></tr>
     {% for f in weitere %}<tr>
-      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=von, bis=bis) }}">{{ f.name|kat }}</a></td>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=von, bis=bis) }}"><i class="katpunkt" style="background:{{ kat_farbe(f.name) }}"></i>{{ f.name|kat }}</a></td>
       <td class="r">{{ f.summe|eur }}</td><td class="r">{{ f.schnitt|eur }}</td>
       <td><div class="bar"><div style="width:{{ (f.summe / summe.ausgaben * 100) if summe.ausgaben > 0 and f.summe > 0 else 0 }}%"></div></div></td>
     </tr>{% endfor %}{% endif %}
@@ -93,5 +93,5 @@ balken(document.getElementById("verlauf"), D.verlauf.labels, [
   {name: {{ _("Ausgaben")|tojson }}, werte: D.verlauf.ausgaben, farbe: "var(--neg)"},
   {name: {{ _("Gespart")|tojson }}, werte: D.verlauf.sparen, farbe: "var(--c1)"}]);
 balken(document.getElementById("fokus"), D.fokus.labels,
-  D.fokus.serien.map((s, i) => ({name: s.name, werte: s.werte, farbe: `var(--c${i + 1})`})), 280, {summe: true});
+  D.fokus.serien.map((s, i) => ({name: s.name, werte: s.werte, farbe: s.farbe || `var(--c${i + 1})`})), 280, {summe: true});
 </script>{% endif %}{% endblock %}

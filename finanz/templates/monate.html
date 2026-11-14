@@ -35,7 +35,7 @@
   <div class="card"><h2>{{ _("Kategorien") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("Klick zeigt die Buchungen") }}</span></h2>
     <table>
       <tr><th>{{ _("Kategorie") }}</th><th class="r">{{ _("Betrag") }}</th><th class="r">{{ _("Anteil") }}</th></tr>
-      {% for k, v in kats %}<tr><td><a href="{{ url_for('buchungen', kategorie=k, von=von, bis=bis) }}">{{ k|kat }}</a></td><td class="r">{{ v|eur }}</td>
+      {% for k, v in kats %}<tr><td><a href="{{ url_for('buchungen', kategorie=k, von=von, bis=bis) }}"><i class="katpunkt" style="background:{{ kat_farbe(k) }}"></i>{{ k|kat }}</a></td><td class="r">{{ v|eur }}</td>
         <td class="r">{{ ('%.0f'|format(v / anteil_basis * 100) ~ ' %') if anteil_basis > 0 and v > 0 else '–' }}</td></tr>
       {% else %}<tr><td colspan="3" class="muted">{{ _("Keine Ausgaben in diesem Monat.") }}</td></tr>{% endfor %}
       <tr><td><b>{{ _("Summe Ausgaben") }}</b></td><td class="r"><b>{{ d.ausgaben|eur }}</b></td><td></td></tr>
