@@ -421,6 +421,63 @@ SEITEN = ["/", "/analyse", "/analyse?z=gesamt", "/monate", "/buchungen", "/fixko
           "/vermoegen", "/toepfe", "/bargeld", "/regeln", "/import", "/bankprofile", "/personen", "/profil"]
 
 
+class Vermoegen(Basis):
+    """Vermögensseite: Tagesstände, Gesamtverlauf, Abschnitte je Konto und Ausblick."""
+
+    def test_tagesstaende_aus_ankern_und_buchungen(self):
+        anker = [{"datum": "2026-10-01", "saldo": 1000.0}, {"datum": "2026-10-10", "saldo": 900.0}]
+        txs = [("2026-10-03", -50.0), ("2026-10-07", -50.0)]
+        r = {p["datum"]: p["saldo"] for p in A.rekonstruiere(anker, txs, "2026-10-01")}
+        self.assertEqual((r["2026-10-02"], r["2026-10-03"], r["2026-10-06"], r["2026-10-07"], r["2026-10-10"]),
+                         (1000.0, 950.0, 950.0, 900.0, 900.0))
+        self.assertNotIn("2026-10-02", {p["datum"] for p in A.rekonstruiere(anker, txs)})   # ohne Parameter wie bisher
+
+    def test_gesamtverlauf_mit_tagespunkten(self):
+        a = [{"datum": "2026-09-30", "saldo": 100.0}, {"datum": "2026-10-05", "saldo": 150.0}]
+        b = [{"datum": "2026-09-30", "saldo": 10.0}, {"datum": "2026-10-07", "saldo": 20.0}]
+        self.assertEqual([p["datum"] for p in A.gesamt_verlauf([a, b])], ["2026-09-30", "2026-10-07"])
+        self.assertEqual(A.gesamt_verlauf([a, b], "2026-10-01"),
+                         [{"datum": "2026-09-30", "saldo": 110.0}, {"datum": "2026-10-05", "saldo": 160.0},
+                          {"datum": "2026-10-07", "saldo": 170.0}])
+
+    def depot(self, datum, wert, einstand):
+        depot = self.sql("SELECT id FROM konten WHERE typ='depot'")[0][0]
+        self.sql("""INSERT INTO depot_positionen(datum, name, isin, kurs, stueck, assetklasse, wert, einstand, konto_id)
+                    VALUES (?,?,?,?,?,?,?,?,?)""", (datum, "ETF", "IE00B4L5Y983", wert / 10, 10, "Aktien", wert, einstand, depot))
+        self.saldo(datum, wert, depot)
+        return depot
+
+    def test_ausblick_anteil_aus_depot_einstand(self):
+        self.depot("2026-05-01", 1000.0, 1000.0)
+        depot = self.depot("2026-11-01", 2400.0, 2200.0)   # 1.200 € in gut 6 Monaten investiert ≈ 199 € pro Monat
+        with A.app.test_request_context("/"):
+            aktuell = [{"typ": "depot", "saldo": 2400.0, "einstand": [{"datum": "2026-05-01", "saldo": 1000.0},
+                                                                    {"datum": "2026-11-01", "saldo": 2200.0}]},
+                       {"typ": "tagesgeld", "saldo": 500.0}, {"typ": "giro", "saldo": 300.0}]
+            a = A.ausblick_werte(aktuell, [400.0, 400.0, 400.0])
+        self.assertEqual((a["sparrate"], a["anteil"], a["rendite"], a["eigen"]), (400.0, 50, 5.0, False))
+        self.assertEqual(a["start"], {"depot": 2400.0, "spar": 500.0, "rest": 300.0})
+        html = self.client.get("/vermoegen").get_data(as_text=True)
+        self.assertIn(f'id="konto-{depot}"', html)
+        self.assertIn('id="ausblick"', html)
+        self.assertIn("v_assets", html)
+
+    def test_ausblick_speichern_nur_geaenderte_werte(self):
+        form = {"sparrate": "250,00", "auto_sparrate": "250.0", "anteil": "40", "auto_anteil": "40",
+                "rendite": "6,5", "auto_rendite": "5.0", "zins": "2,0", "auto_zins": "2.0"}
+        self.client.post("/vermoegen/ausblick", data=form)
+        with A.app.test_request_context("/"):
+            self.assertEqual(json.loads(A.einst("ausblick")), {"rendite": 6.5})
+            self.assertEqual(A.ausblick_werte([], [])["rendite"], 6.5)
+        self.client.post("/vermoegen/ausblick", data=dict(form, anteil="150"))   # ungültig: bleibt beim alten Wert
+        with A.app.test_request_context("/"):
+            self.assertEqual(json.loads(A.einst("ausblick")), {"rendite": 6.5})
+        self.client.post("/vermoegen/ausblick", data={"zurueck": "1"})
+        with A.app.test_request_context("/"):
+            self.assertEqual(A.einst("ausblick"), "")
+            self.assertEqual(A.ausblick_werte([], [])["rendite"], A.AUSBLICK_RENDITE)
+
+
 class Seiten(Basis):
     """Jede Seite muss ohne Serverfehler laden – leer und mit Daten, auf Deutsch und Englisch."""
 

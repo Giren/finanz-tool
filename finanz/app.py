@@ -1979,8 +1979,9 @@ def monatsende(m):
     return f"{m}-{calendar.monthrange(y, mm)[1]:02d}"
 
 
-def rekonstruiere(anker, txs):
-    """Monatsendstände aus Kontostand-Ankern + Buchungen (vorwärts und rückwärts gerechnet)."""
+def rekonstruiere(anker, txs, taeglich_ab=None):
+    """Monatsendstände aus Kontostand-Ankern + Buchungen (vorwärts und rückwärts gerechnet).
+    Mit `taeglich_ab` (ISO-Datum) zusätzlich ein Stand pro Tag ab diesem Datum."""
     if not anker or not txs:
         return list(anker)
     txs = sorted(txs)
@@ -1996,31 +1997,50 @@ def rekonstruiere(anker, txs):
         punkte.setdefault(d, round(sal, 2))
         y, mm = map(int, m.split("-"))
         m = f"{y + (mm == 12):04d}-{1 if mm == 12 else mm + 1:02d}"
+    if taeglich_ab:   # zusätzlich Tagesstände (für Zeiträume wie „1 Woche“), über Präfixsummen statt Einzelsummen
+        tage = [t for t, _ in txs]
+        praefix = [0.0]
+        for _, b in txs:
+            praefix.append(praefix[-1] + b)
+        S = lambda d: praefix[bisect.bisect_right(tage, d)]
+        ad = sorted(a["datum"] for a in anker)
+        av = {a["datum"]: a["saldo"] for a in anker}
+        tag = max(date.fromisoformat(taeglich_ab), date.fromisoformat(min([txs[0][0]] + [a["datum"] for a in anker])))
+        ende = date.fromisoformat(letzter)
+        while tag <= ende:
+            d = tag.isoformat()
+            i = bisect.bisect_left(ad, d)
+            nah = min(ad[max(0, i - 1):i + 1], key=lambda x: abs((date.fromisoformat(x) - tag).days))
+            punkte.setdefault(d, round(av[nah] + S(d) - S(nah), 2))
+            tag += timedelta(days=1)
     return [{"datum": d, "saldo": v} for d, v in sorted(punkte.items())]
 
 
-def gesamt_verlauf(reihen):
-    """Summe über alle Konten auf Monatsendbasis (Werte werden fortgeschrieben)."""
+def gesamt_verlauf(reihen, taeglich_ab=None):
+    """Summe über alle Konten auf Monatsendbasis (Werte werden fortgeschrieben).
+    Ab `taeglich_ab` kommt jeder Tag dazu, an dem irgendein Konto einen Stand hat."""
     reihen = [r for r in reihen if r]
     if not reihen:
         return []
     start = max(r[0]["datum"] for r in reihen)          # ab hier haben alle Konten Werte
     ende = max(r[-1]["datum"] for r in reihen)
-    daten, m = [], start[:7]
+    daten, m = set(), start[:7]
     while m <= ende[:7]:
         d = min(monatsende(m), ende)
         if d >= start:
-            daten.append(d)
+            daten.add(d)
         y, mm = map(int, m.split("-"))
         m = f"{y + (mm == 12):04d}-{1 if mm == 12 else mm + 1:02d}"
-    if not daten or daten[-1] != ende:
-        daten.append(ende)
+    daten.add(ende)
+    if taeglich_ab:
+        daten |= {p["datum"] for r in reihen for p in r if p["datum"] >= max(start, taeglich_ab)}
+    idx = [[p["datum"] for p in r] for r in reihen]
     out = []
-    for d in daten:
+    for d in sorted(daten):
         tot = 0.0
-        for r in reihen:
-            vor = [p["saldo"] for p in r if p["datum"] <= d]
-            tot += vor[-1] if vor else 0
+        for r, ds in zip(reihen, idx):
+            i = bisect.bisect_right(ds, d)
+            tot += r[i - 1]["saldo"] if i else 0
         out.append({"datum": d, "saldo": round(tot, 2)})
     return out
 
@@ -3524,6 +3544,70 @@ def notgroschen_ausgaben():
     return redirect(url_for("vermoegen"))
 
 
+VERM_REIHENFOLGE = {"giro": 0, "tagesgeld": 1, "depot": 2, "bargeld": 3, "darlehen": 4}
+AUSBLICK_RENDITE, AUSBLICK_ZINS = 5.0, 2.0     # Standard-Annahmen in % pro Jahr (Depot, Tagesgeld)
+
+
+def ausblick_werte(aktuell, sparen_perioden):
+    """Startwerte und Annahmen für den Vermögens-Ausblick. Eigene Werte (Einstellung „ausblick“) haben Vorrang.
+    Sparrate: Median von „Sparen“ der letzten vollständigen Perioden. Anteil fürs Depot: wie stark der Einstand
+    der Depots in den letzten 12 Monaten pro Monat gewachsen ist (= tatsächlich investiertes Geld)."""
+    rate = max(0.0, statistics.median(sparen_perioden)) if sparen_perioden else 0.0
+    depots = [a for a in aktuell if a["typ"] == "depot"]
+    zuwachs, gemessen = 0.0, False
+    for a in depots:
+        e = a.get("einstand") or []
+        if len(e) < 2:
+            continue
+        ab = (date.fromisoformat(e[-1]["datum"]) - timedelta(days=365)).isoformat()
+        start = next(p for p in e if p["datum"] >= ab)
+        tage = (date.fromisoformat(e[-1]["datum"]) - date.fromisoformat(start["datum"])).days
+        if tage >= 28:
+            zuwachs += max(0.0, e[-1]["saldo"] - start["saldo"]) / (tage / 30.44)
+            gemessen = True
+    rate = max(rate, zuwachs)     # Sparpläne, die nicht als „Sparen“ gebucht sind, trotzdem mitzählen
+    if not depots:
+        anteil = 0.0
+    elif gemessen:
+        anteil = min(1.0, zuwachs / rate) if rate > 0 else 0.0
+    else:
+        anteil = 0.5
+    auto = {"sparrate": round(rate, 2), "anteil": round(anteil * 100), "rendite": AUSBLICK_RENDITE, "zins": AUSBLICK_ZINS}
+    try:
+        eigen = {k: float(v) for k, v in json.loads(einst("ausblick", "") or "{}").items() if k in auto}
+    except (ValueError, TypeError, AttributeError):
+        eigen = {}
+    start = {"depot": 0.0, "spar": 0.0, "rest": 0.0}
+    for a in aktuell:
+        topf = "depot" if a["typ"] == "depot" else "spar" if a["typ"] in ("tagesgeld", "bargeld") else "rest"
+        start[topf] += a["saldo"] or 0
+    return dict(auto, **eigen, auto=auto, eigen=bool(eigen), hat_depot=bool(depots), heute=date.today().isoformat(),
+                start={k: round(v, 2) for k, v in start.items()})
+
+
+@app.route("/vermoegen/ausblick", methods=["POST"])
+def ausblick_speichern():
+    if request.form.get("zurueck"):
+        einst_setzen("ausblick", "")
+        flash(tr("Ausblick rechnet wieder mit den automatisch ermittelten Werten."))
+    else:
+        grenzen = {"sparrate": (0, 1e7), "anteil": (0, 100), "rendite": (-50, 50), "zins": (-10, 20)}
+        werte = {}
+        for k, (lo, hi) in grenzen.items():
+            v = zahl(request.form.get(k, ""))
+            if v is not None:
+                if not lo <= v <= hi:
+                    flash(tr("Bitte die Werte für den Ausblick prüfen."))
+                    return redirect(url_for("vermoegen") + "#ausblick")
+                auto = zahl(request.form.get("auto_" + k, ""))
+                if auto is None or abs(v - auto) > 0.005:   # unveränderte Werte bleiben automatisch
+                    werte[k] = v
+        einst_setzen("ausblick", json.dumps(werte) if werte else "")
+        flash(tr("Annahmen für den Ausblick gespeichert."))
+    db().commit()
+    return redirect(url_for("vermoegen") + "#ausblick")
+
+
 @app.route("/vermoegen", methods=["GET", "POST"])
 def vermoegen():
     if request.method == "POST":
@@ -3540,32 +3624,40 @@ def vermoegen():
         except ValueError:
             flash(tr("Bitte einen gültigen Betrag eingeben (z. B. 12.345,67)."))
         return redirect(url_for("vermoegen"))
-    konten = db().execute(f"SELECT * FROM konten k WHERE {kein()} ORDER BY id").fetchall()
-    reihen, aktuell = defaultdict(list), []
+    konten = sorted(db().execute(f"SELECT * FROM konten k WHERE {kein()} ORDER BY id").fetchall(),
+                    key=lambda k: (VERM_REIHENFOLGE.get(k["typ"], 9), k["id"]))
+    taeglich_ab = (date.today() - timedelta(days=400)).isoformat()
+    reihen, aktuell = [], []
     for k in konten:
         anker = [{"datum": r["datum"], "saldo": r["saldo"]} for r in
                  db().execute("SELECT datum, saldo FROM salden WHERE konto_id=? ORDER BY datum", (k["id"],))]
         if k["typ"] in ("giro", "tagesgeld", "bargeld"):
             txs = [(r["datum"], r["betrag"]) for r in
                    db().execute("SELECT datum, betrag FROM buchungen WHERE konto_id=?", (k["id"],))]
-            reihe = rekonstruiere(anker, txs)
+            reihe = rekonstruiere(anker, txs, taeglich_ab)
         else:
             reihe = anker
         if reihe:
-            reihen[k["typ"]].append(reihe)
-        aktuell.append({"id": k["id"], "name": k["name"], "typ": k["typ"],
-                        "saldo": anker[-1]["saldo"] if anker else None,
-                        "datum": anker[-1]["datum"] if anker else None})
+            reihen.append(reihe)
+        a = {"id": k["id"], "name": k["name"], "typ": k["typ"], "reihe": reihe,
+             "saldo": anker[-1]["saldo"] if anker else None, "datum": anker[-1]["datum"] if anker else None}
+        if k["typ"] == "depot":
+            a["einstand"] = [{"datum": r["datum"], "saldo": round(r["e"], 2)} for r in db().execute(
+                """SELECT datum, SUM(einstand) e FROM depot_positionen WHERE konto_id=? GROUP BY datum
+                   HAVING COUNT(einstand)=COUNT(*) AND e IS NOT NULL ORDER BY datum""", (k["id"],))]
+            a["pos_datum"] = db().execute("SELECT MAX(datum) d FROM depot_positionen WHERE konto_id=?", (k["id"],)).fetchone()["d"]
+            a["positionen"] = db().execute("SELECT * FROM depot_positionen WHERE datum=? AND konto_id=? ORDER BY wert DESC",
+                                           (a["pos_datum"], k["id"])).fetchall() if a["pos_datum"] else []
+            a["assets"] = [{"label": r["a"], "wert": round(r["w"], 2)} for r in db().execute(
+                "SELECT assetklasse a, SUM(wert) w FROM depot_positionen WHERE datum=? AND konto_id=? GROUP BY a ORDER BY w DESC",
+                (a["pos_datum"], k["id"]))] if a["pos_datum"] else []
+            pos = a["positionen"]
+            a["depot_wert"] = sum(p["wert"] for p in pos)
+            a["depot_einstand"] = sum(p["einstand"] for p in pos) if pos and all(p["einstand"] is not None for p in pos) else None
+        aktuell.append(a)
     summe = sum(a["saldo"] or 0 for a in aktuell)
-    einstand = [{"datum": r["datum"], "saldo": r["e"]} for r in db().execute(
-        f"SELECT datum, SUM(einstand) e FROM depot_positionen WHERE {kein('konto_id')} GROUP BY datum HAVING COUNT(einstand)=COUNT(*) AND e IS NOT NULL ORDER BY datum")]
-    letzter = db().execute(f"SELECT MAX(datum) d FROM depot_positionen WHERE {kein('konto_id')}").fetchone()["d"]
-    positionen = db().execute(f"SELECT * FROM depot_positionen WHERE datum=? AND {kein('konto_id')} ORDER BY wert DESC", (letzter,)).fetchall() if letzter else []
-    assets = [{"label": r["a"], "wert": round(r["w"], 2)} for r in db().execute(
-        f"SELECT assetklasse a, SUM(wert) w FROM depot_positionen WHERE datum=? AND {kein('konto_id')} GROUP BY a ORDER BY w DESC", (letzter,))] if letzter else []
+    gesamt = gesamt_verlauf(reihen, taeglich_ab)
     verteilung = [{"label": konto_name(a["name"]), "wert": round(a["saldo"], 2)} for a in aktuell if a["saldo"] and a["saldo"] > 0]
-    depot_einstand = sum(p["einstand"] for p in positionen) if positionen and all(p["einstand"] is not None for p in positionen) else None
-    depot_wert = sum(p["wert"] for p in positionen)
     rows = giro_buchungen()
     _, pers = perioden("gehalt", rows)
     stats = perioden_stats(rows, pers)
@@ -3586,18 +3678,22 @@ def vermoegen():
     reichweite = (tg / schnitt) if (tg is not None and schnitt > 0) else None
     reichweite_mittel = (tg / mittel) if (tg is not None and mittel > 0) else None
     gross = max(werte) if werte else 0
-    def je_typ(typ):  # mehrere Konten gleichen Typs werden zusammengerechnet
-        r = reihen.get(typ, [])
-        return r[0] if len(r) == 1 else gesamt_verlauf(r)
+    notg_konto = next((a["id"] for a in aktuell if a["typ"] == "tagesgeld"), None)  # Notgroschen-Karte steht dort
 
-    daten = {"gesamt": gesamt_verlauf([r for rs in reihen.values() for r in rs]), "giro": je_typ("giro"),
-             "tagesgeld": je_typ("tagesgeld"), "depot": je_typ("depot"),
-             "einstand": einstand, "verteilung": verteilung, "assets": assets}
-    return render_template("vermoegen.html", aktiv="verm", aktuell=aktuell, summe=summe, daten=daten,
+    def veraenderung(tage):
+        if len(gesamt) < 2:
+            return None
+        ziel = (date.fromisoformat(gesamt[-1]["datum"]) - timedelta(days=tage)).isoformat()
+        i = bisect.bisect_right([p["datum"] for p in gesamt], ziel)
+        return round(gesamt[-1]["saldo"] - gesamt[i - 1]["saldo"], 2) if i else None
+
+    ausblick = ausblick_werte(aktuell, [stats[p["start"]]["sparen"] for p in voll])
+    daten = {"gesamt": gesamt, "verteilung": verteilung, "ausblick": ausblick,
+             "konten": {a["id"]: {"punkte": a["reihe"], "einstand": a.get("einstand"), "assets": a.get("assets")} for a in aktuell}}
+    return render_template("vermoegen.html", aktiv="verm", aktuell=aktuell, summe=summe, daten=daten, ausblick=ausblick,
                            konten=konten, heute=date.today().isoformat(), schnitt=schnitt, reichweite=reichweite,
                            notg_stand=tg, schnitt_auto=schnitt_auto, manuell=manuell if (manuell and manuell > 0) else None, perioden_liste=perioden_liste, mittel=mittel, reichweite_mittel=reichweite_mittel, anzahl=len(werte), gross=gross,
-                           positionen=positionen, letzter=letzter, depot_wert=depot_wert, depot_einstand=depot_einstand)
-
+                           notg_konto=notg_konto, delta_monat=veraenderung(30), delta_jahr=veraenderung(365))
 
 # Spartöpfe ---------------------------------------------------------------
 def topf_ereignisse(t):

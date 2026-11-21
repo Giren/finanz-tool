@@ -146,14 +146,19 @@ function linienZeichnen(host, serien, hoehe, opts = {}) {
   const t = d => new Date(d).getTime();
   let t0 = Math.min(...alle.map(p => t(p.datum))), t1 = Math.max(...alle.map(p => t(p.datum)));
   if (t0 === t1) { t0 -= 864e5 * 15; t1 += 864e5 * 15; }
-  const max = Math.max(1, ...alle.map(p => p.saldo)) * 1.1, min = Math.min(0, ...alle.map(p => p.saldo));
+  let max = Math.max(...alle.map(p => p.saldo)), min = Math.min(...alle.map(p => p.saldo));
+  if (opts.ohneNull) {   // Ausschnitt: Achse an die Werte anpassen, sonst wären kleine Änderungen nicht zu sehen
+    const pad = Math.max((max - min) * 0.12, Math.abs(max) * 0.002, 1);
+    max += pad; min -= pad;
+  } else { max = Math.max(1, max) * 1.1; min = Math.min(0, min); }
+  const fmtAchse = (max - min) < 40 ? fmt2 : fmt;
   const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "chart", style: "max-width:100%"}, null);
   const X = d => L + (t(d) - t0) / (t1 - t0) * (W - L - Rr);
   const Y = v => T + (H - B - T) * (1 - (v - min) / (max - min));
   for (let i = 0; i <= 4; i++) {
     const v = min + (max - min) * i / 4;
     el("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--line)"}, svg);
-    el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, fmt(v));
+    el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, fmtAchse(v));
   }
   if (min < 0) el("line", {x1: L, x2: W - Rr, y1: Y(0), y2: Y(0), stroke: "var(--neg)", "stroke-width": 1.5}, svg);
   if (opts.markierung && t(opts.markierung.datum) >= t0 && t(opts.markierung.datum) <= t1) {
@@ -161,14 +166,17 @@ function linienZeichnen(host, serien, hoehe, opts = {}) {
     el("line", {x1: mx, x2: mx, y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1}, svg);
     el("text", {x: mx + 4, y: T + 12, "text-anchor": "start"}, svg, opts.markierung.text);
   }
-  [t0, t1].forEach((tt, i) => el("text", {x: i ? W - Rr : L, y: H - 8, "text-anchor": i ? "end" : "start"}, svg,
-    new Date(tt).toLocaleDateString(document.documentElement.lang === "de" ? "de-DE" : "en-GB", {month: "short", year: "2-digit"})));
+  const kurz = t1 - t0 < 864e5 * 62, sprache = document.documentElement.lang === "de" ? "de-DE" : "en-GB";
+  const achse = tt => new Date(tt).toLocaleDateString(sprache, kurz ? {day: "numeric", month: "short"} : {month: "short", year: "numeric"});
+  const ticks = W > 520 && t1 - t0 > 864e5 * 3 ? [0, 0.5, 1] : [0, 1];
+  ticks.forEach(f => el("text", {x: L + f * (W - L - Rr), y: H - 8, "text-anchor": f === 0 ? "start" : f === 1 ? "end" : "middle"}, svg,
+    achse(t0 + f * (t1 - t0))));
   serien.forEach(s => {
     if (!s.punkte.length) return;
     const linienArt = {points: s.punkte.map(p => `${X(p.datum)},${Y(p.saldo)}`).join(" "), fill: "none", stroke: s.farbe, "stroke-width": 2.5, "pointer-events": "none"};
     if (s.gestrichelt) linienArt["stroke-dasharray"] = "6 4";
     el("polyline", linienArt, svg);
-    if (!s.ohnePunkte) s.punkte.forEach(p => el("circle", {cx: X(p.datum), cy: Y(p.saldo), r: 3.5, fill: s.farbe, "pointer-events": "none"}, svg));
+    if (!s.ohnePunkte && s.punkte.length <= 60) s.punkte.forEach(p => el("circle", {cx: X(p.datum), cy: Y(p.saldo), r: 3.5, fill: s.farbe, "pointer-events": "none"}, svg));
   });
   const linie = el("line", {y1: T, y2: H - B, stroke: "var(--muted)", "stroke-dasharray": "3 3", opacity: 0, "pointer-events": "none"}, svg);
   const marker = serien.map(s => el("circle", {r: 6, fill: s.farbe, stroke: "var(--card)", "stroke-width": 2, opacity: 0, "pointer-events": "none"}, svg));
@@ -192,6 +200,79 @@ function linienZeichnen(host, serien, hoehe, opts = {}) {
   hit.addEventListener("mouseleave", () => { linie.setAttribute("opacity", 0); marker.forEach(m => m.setAttribute("opacity", 0)); tipHide(); });
   host.appendChild(svg);
   legende(host, serien.map(s => [s.farbe, s.name]));
+}
+
+// --- Verlauf mit Zeitraum-Umschalter (1T / 1W / 1M / 1J / Gesamt) ------------------------------
+// opts.seg: Element mit <a data-z="1T|1W|1M|1J|gesamt">, opts.delta: Element für die Veränderung im Zeitraum,
+// opts.key: Name für die gemerkte Auswahl, opts.hoehe
+const ZR_TAGE = {"1T": 1, "1W": 7, "1M": 30, "1J": 365};
+function zrFenster(serien, z) {
+  const daten = serien.flatMap(s => s.punkte.map(p => p.datum));
+  if (!daten.length) return null;
+  const ende = daten.reduce((a, b) => a > b ? a : b);
+  if (!ZR_TAGE[z]) return {serien, start: null, ende, echte: daten.filter(d => d < ende).length};
+  const start = new Date(Date.parse(ende) - ZR_TAGE[z] * 864e5).toISOString().slice(0, 10);
+  const neu = serien.map(s => {
+    const drin = s.punkte.filter(p => p.datum >= start);
+    const vor = s.punkte.filter(p => p.datum < start).pop();
+    if (vor && (!drin.length || drin[0].datum > start)) drin.unshift({datum: start, saldo: vor.saldo});   // Stand zu Beginn fortschreiben
+    return Object.assign({}, s, {punkte: drin});
+  });
+  return {serien: neu, start, ende, echte: daten.filter(d => d >= start && d < ende).length};
+}
+function zeitraumChart(host, serien, opts = {}) {
+  const seg = opts.seg, knoepfe = seg ? [...seg.querySelectorAll("[data-z]")] : [];
+  const frei = z => { const f = zrFenster(serien, z); return !!f && (z === "gesamt" || f.echte > 0); };
+  knoepfe.forEach(a => {
+    const ok = frei(a.dataset.z);
+    a.classList.toggle("aus", !ok);
+    a.setAttribute("aria-disabled", ok ? "false" : "true");
+    a.addEventListener("click", e => { e.preventDefault(); if (ok) zeige(a.dataset.z, true); });
+  });
+  const key = opts.key ? "zr_" + opts.key : null;
+  let gemerkt = null;
+  try { gemerkt = key && localStorage.getItem(key); } catch (e) { /* privater Modus */ }
+  const wahl = [gemerkt, "1M", "1J", "gesamt"].find(z => z && (!knoepfe.length || knoepfe.some(a => a.dataset.z === z)) && frei(z)) || "gesamt";
+  function zeige(z, merken) {
+    const f = zrFenster(serien, z);
+    knoepfe.forEach(a => a.classList.toggle("on", a.dataset.z === z));
+    if (merken && key) try { localStorage.setItem(key, z); } catch (e) { /* egal */ }
+    if (!f) { linien(host, serien, opts.hoehe || 260); return; }
+    linien(host, f.serien, opts.hoehe || 260, {ohneNull: z !== "gesamt"});
+    if (opts.delta) {
+      const p = f.serien[0].punkte;
+      if (p.length < 2) { opts.delta.innerHTML = ""; return; }
+      const a = p[0].saldo, b = p[p.length - 1].saldo, d = b - a;
+      const pct = Math.abs(a) > 0.005 ? ` (${d >= 0 ? "+" : "−"}${Math.abs(d / Math.abs(a) * 100).toLocaleString("de-DE", {maximumFractionDigits: 1})} %)` : "";
+      opts.delta.className = "zr-delta " + (d >= 0 ? "pos" : "neg");
+      opts.delta.textContent = `${d >= 0 ? "+" : "−"}${fmt2(Math.abs(d))}${pct}`;
+    }
+  }
+  zeige(wahl, false);
+}
+
+// --- Vermögens-Ausblick: Monat für Monat mit Zinseszins -------------------------------------------
+// a: {start:{depot,spar,rest}, sparrate, anteil (% ins Depot), rendite (% p. a. Depot), zins (% p. a. Tagesgeld), heute}
+function prognose(a, jahre) {
+  const rd = Math.pow(1 + a.rendite / 100, 1 / 12) - 1, rz = Math.pow(1 + a.zins / 100, 1 / 12) - 1;
+  const anteil = Math.min(1, Math.max(0, a.anteil / 100)), r2 = v => Math.round(v * 100) / 100;
+  let depot = a.start.depot, spar = a.start.spar, ein = 0;
+  const start = depot + spar + a.start.rest, h = new Date(a.heute + "T00:00:00Z");
+  const datum = m => {
+    const y = h.getUTCFullYear() + Math.floor((h.getUTCMonth() + m) / 12), mo = (h.getUTCMonth() + m) % 12;
+    const tage = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(y, mo, Math.min(h.getUTCDate(), tage))).toISOString().slice(0, 10);
+  };
+  const gesamt = [{datum: a.heute, saldo: r2(start)}], ohne = [{datum: a.heute, saldo: r2(start)}];
+  for (let m = 1; m <= jahre * 12; m++) {
+    depot = depot * (1 + rd) + a.sparrate * anteil;
+    spar = spar * (1 + rz) + a.sparrate * (1 - anteil);
+    ein += a.sparrate;
+    gesamt.push({datum: datum(m), saldo: r2(depot + spar + a.start.rest)});
+    ohne.push({datum: datum(m), saldo: r2(start + ein)});
+  }
+  const ende = gesamt[gesamt.length - 1].saldo;
+  return {gesamt, ohne, ende, start, eingezahlt: ein, ertrag: ende - start - ein, depot, spar};
 }
 
 // --- Sankey (Geldfluss) -------------------------------------------------------------------------

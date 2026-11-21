@@ -343,3 +343,14 @@ NEU IN VERSION 1.11.0
   gilt für diesen Browser.
 - Meldungen wie "Regel gespeichert" erscheinen jetzt unten rechts als Einblendung und verschwinden nach einigen
   Sekunden. Lange Meldungen bleiben stehen, bis man sie schließt.
+
+NEU IN VERSION 1.12.0
+- Vermögen neu aufgebaut: Oben die Übersicht (Gesamtvermögen mit Veränderung über 30 Tage und 12 Monate, je Konto eine
+  Kachel, Verlauf und Verteilung). Darunter hat jedes Konto einen eigenen Abschnitt; ein Klick auf die Kachel springt hin.
+  Der Notgroschen steht beim Tagesgeld, Depot-Positionen und Assetklassen stehen beim jeweiligen Depot.
+- Jedes Verlaufsdiagramm lässt sich auf 1 Tag, 1 Woche, 1 Monat, 1 Jahr oder Gesamt umschalten. Die Achse passt sich
+  dem Ausschnitt an, darüber steht die Veränderung im Zeitraum. Girokonto und Tagesgeld haben dafür im letzten Jahr
+  einen Stand pro Tag. Zeiträume ohne Werte sind ausgegraut, die Wahl merkt sich der Browser.
+- Neuer Ausblick: Hochrechnung für 1, 5 oder 10 Jahre aus monatlicher Sparrate, Anteil fürs Depot, Depot-Rendite und
+  Tagesgeld-Zins. Die Sparrate wird aus den Buchungen ermittelt, alle Werte lassen sich ändern und speichern.
+- "Stand von Hand eintragen" steht eingeklappt ganz unten; Konten ohne Stand zeigen das Eingabefeld in ihrem Abschnitt.

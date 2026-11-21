@@ -347,3 +347,15 @@ NEW IN VERSION 1.11.0
 - Appearance: The sidebar switches between Auto (follows the device), Light and Dark. The choice applies to this browser.
 - Messages such as "Regel gespeichert" (rule saved) now appear at the bottom right and disappear after a few seconds.
   Long messages stay until closed.
+
+NEW IN VERSION 1.12.0
+- Wealth page rebuilt: an overview at the top (total wealth with the change over 30 days and 12 months, one tile per
+  account, history and distribution). Below, every account has its own section; clicking a tile jumps there.
+  The emergency fund sits with the savings account, positions and asset classes with their securities account.
+- Every history chart switches between 1 day, 1 week, 1 month, 1 year and all. The axis adapts to the range and the
+  change within the range is shown above. Checking and savings accounts get one balance per day for the last year.
+  Ranges without values are greyed out; the browser remembers the choice.
+- New outlook: projection for 1, 5 or 10 years from monthly savings, the share going into securities, securities
+  return and savings interest. Monthly savings are derived from the transactions; all values can be changed and saved.
+- "Stand von Hand eintragen" (enter balance manually) is collapsed at the bottom; accounts without a balance show the
+  input in their own section.

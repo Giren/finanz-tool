@@ -1,18 +1,10 @@
 {% extends "base.html" %}
-{% block content %}
-<h1>{{ _("Vermögensstatus") }}</h1>
-<div class="row">
-  <div class="card kpi"><div class="l">{{ _("Gesamtvermögen") }}</div><div class="v">{{ summe|eur }}</div></div>
-  {% for a in aktuell %}
-  <div class="card kpi"><div class="l">{{ a.name|konto }}{% if a.typ=='tagesgeld' %} {{ _("(Notgroschen)") }}{% endif %}</div>
-    <div class="v">{{ a.saldo|eur if a.saldo is not none else '–' }}</div>
-    <div class="muted" style="font-size:13px">{{ (_('Stand') ~ ' ' ~ a.datum[8:] ~ '.' ~ a.datum[5:7] ~ '.' ~ a.datum[:4]) if a.datum else _('noch kein Stand') }}</div>
-    {% if a.saldo is none and a.typ != 'depot' %}<form method="post" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input type="hidden" name="konto" value="{{ a.id }}"><input type="hidden" name="datum" value="{{ heute }}"><input name="saldo" placeholder="{{ _("Stand heute, z. B. 1.234,56") }}" required style="min-width:150px"><button class="sec">{{ _("Speichern") }}</button></form>{% endif %}</div>
-  {% endfor %}
-</div>
-
-{% if reichweite is not none %}
-<div class="card" style="margin-bottom:16px">
+{% macro zeitraum(id) -%}
+<span class="seg zr" id="{{ id }}_seg">{% for z, t in [('1T', _("1T")), ('1W', _("1W")), ('1M', _("1M")), ('1J', _("1J")), ('gesamt', _("Gesamt"))] %}<a href="#" role="button" data-z="{{ z }}">{{ t }}</a>{% endfor %}</span>
+{%- endmacro %}
+{% macro stand(a) -%}{{ (_('Stand') ~ ' ' ~ a.datum[8:] ~ '.' ~ a.datum[5:7] ~ '.' ~ a.datum[:4]) if a.datum else _('noch kein Stand') }}{%- endmacro %}
+{% macro notgroschen() %}
+<div class="card">
   <h2>{{ _("Notgroschen") }}</h2>
   <p style="margin:0">{{ _('Dein Notgroschen von <b>{a}</b> reicht bei typischen Ausgaben von <b>{b}</b> pro Gehaltsperiode für <b>{m} Monate</b>.', a=notg_stand|eur, b=schnitt|eur, m=('%.1f'|format(reichweite)).replace('.', ',')) }}
   <span class="muted">{{ _("(Faustregel: 3–6 Monate.)") }}</span></p>
@@ -25,60 +17,157 @@
     <input name="betrag" placeholder="{{ _("Eigene Ausgaben pro Monat, z. B. 2.800") }}" value="{{ ('%.2f'|format(manuell)).replace('.', ',') if manuell else '' }}">
     <button class="sec">{{ _("Übernehmen") }}</button>{% if manuell %}<button class="sec" name="zurueck" value="1">{{ _("Zurück zur Berechnung") }}</button>{% endif %}
   </form>
-</div>{% endif %}
+</div>
+{% endmacro %}
+{% block content %}
+{% set TYPNAME = {'giro': _("Girokonto"), 'tagesgeld': _("Tagesgeld"), 'depot': _("Depot"), 'bargeld': _("Bargeld"), 'darlehen': _("Darlehen")} %}
+<h1>{{ _("Vermögensstatus") }}</h1>
 
+{# --- Übersicht --- #}
 <div class="row">
-  <div class="card"><h2>{{ _("Gesamtvermögen im Verlauf") }}</h2><div id="v_gesamt"></div></div>
+  <div class="card kpi"><div class="l">{{ _("Gesamtvermögen") }}</div><div class="v">{{ summe|eur }}</div>
+    {% if delta_monat is not none %}<div class="muted" style="font-size:13px">{{ _("30 Tage") }}: <span class="{{ 'pos' if delta_monat >= 0 else 'neg' }}">{{ ('+' if delta_monat > 0.005 else '') ~ (delta_monat|eur) }}</span></div>{% endif %}
+    {% if delta_jahr is not none %}<div class="muted" style="font-size:13px">{{ _("12 Monate") }}: <span class="{{ 'pos' if delta_jahr >= 0 else 'neg' }}">{{ ('+' if delta_jahr > 0.005 else '') ~ (delta_jahr|eur) }}</span></div>{% endif %}
+  </div>
+  {% for a in aktuell %}
+  <a class="card kpi cardlink" href="#konto-{{ a.id }}"><div class="l">{{ a.name|konto }}</div>
+    <div class="v">{{ a.saldo|eur if a.saldo is not none else '–' }}</div>
+    <div class="muted" style="font-size:13px">{{ stand(a) }}</div></a>
+  {% endfor %}
+</div>
+<div class="row">
+  <div class="card" style="flex:2;min-width:320px">
+    <div class="kartenkopf"><h2>{{ _("Gesamtvermögen im Verlauf") }}</h2>{{ zeitraum('v_gesamt') }}</div>
+    <div class="zr-delta" id="v_gesamt_delta"></div><div id="v_gesamt"></div></div>
   <div class="card"><h2>{{ _("Verteilung") }}</h2><div id="v_verteilung"></div></div>
 </div>
-<div class="row">
-  <div class="card"><h2>{{ _("Tagesgeld (Notgroschen)") }}</h2><div id="v_tg"></div></div>
-  <div class="card"><h2>{{ _("Depot: Wert und Einstand") }}</h2><div id="v_depot"></div></div>
-</div>
-<div class="row">
-  <div class="card"><h2>{{ _("Girokonto") }}</h2><div id="v_giro"></div></div>
-  <div class="card"><h2>{{ _("Stand von Hand eintragen") }}</h2>
-    <p class="muted" style="margin-top:0">{{ _("Konten mit CSV-Export liefern den Stand automatisch. Für Korrekturen oder fehlende Stände:") }}</p>
-    <form method="post" style="display:grid;gap:8px">
-      <select name="konto">{% for k in konten %}<option value="{{ k.id }}">{{ k.name|konto }}</option>{% endfor %}</select>
-      <input type="date" name="datum" value="{{ heute }}" required>
-      <input name="saldo" placeholder="z. B. 12.345,67" required>
-      <button>{{ _("Speichern") }}</button>
+
+{# --- Ausblick --- #}
+<section class="vabschnitt" id="ausblick">
+  <div class="vabschnitt-kopf"><h2>{{ _("Ausblick") }}</h2></div>
+  <div class="card">
+    <div class="kartenkopf"><h2>{{ _("Wohin entwickelt sich dein Vermögen?") }}</h2>
+      <span class="seg" id="ab_seg">{% for j, t in [(1, _("1 Jahr")), (5, _("5 Jahre")), (10, _("10 Jahre"))] %}<a href="#" role="button" data-j="{{ j }}">{{ t }}</a>{% endfor %}</span></div>
+    <form method="post" action="{{ url_for('ausblick_speichern') }}" id="ab_form">
+      <div class="ausblick-eingaben">
+        <label>{{ _("Sparrate pro Monat (€)") }}<input name="sparrate" inputmode="decimal" value="{{ ('%.2f'|format(ausblick.sparrate)).replace('.', ',') }}"></label>
+        <label>{{ _("Davon ins Depot (%)") }}<input name="anteil" inputmode="decimal" value="{{ ('%.0f'|format(ausblick.anteil)) }}"></label>
+        <label>{{ _("Depot-Rendite pro Jahr (%)") }}<input name="rendite" inputmode="decimal" value="{{ ('%.1f'|format(ausblick.rendite)).replace('.', ',') }}"></label>
+        <label>{{ _("Tagesgeld-Zins pro Jahr (%)") }}<input name="zins" inputmode="decimal" value="{{ ('%.1f'|format(ausblick.zins)).replace('.', ',') }}"></label>
+      </div>
+      {% for k in ['sparrate', 'anteil', 'rendite', 'zins'] %}<input type="hidden" name="auto_{{ k }}" value="{{ ausblick.auto[k] }}">{% endfor %}
+      <div class="row ausblick-kpis">
+        <div class="kpi"><div class="l">{{ _("Erwarteter Stand") }} <span id="ab_datum"></span></div><div class="v" id="ab_ende">–</div></div>
+        <div class="kpi"><div class="l">{{ _("davon neu eingezahlt") }}</div><div class="v" id="ab_ein">–</div></div>
+        <div class="kpi"><div class="l">{{ _("davon Rendite und Zinsen") }}</div><div class="v" id="ab_ertrag">–</div></div>
+      </div>
+      <div id="v_ausblick"></div>
+      <p class="muted" style="font-size:13px;margin:8px 0">{{ _('Vereinfachte Rechnung: Das Girokonto bleibt gleich, die Sparrate geht anteilig ins Depot (Rendite) und aufs Tagesgeld (Zins), monatlich mit Zinseszins. Ohne Inflation, Steuern und Kursschwankungen.') }}
+        {{ _('Automatisch ermittelt: {s} pro Monat (Median von „Sparen“ der letzten vollständigen Perioden bzw. was zuletzt ins Depot geflossen ist), davon {p} % ins Depot.', s=ausblick.auto.sparrate|eur, p='%.0f'|format(ausblick.auto.anteil)) }}</p>
+      <div class="filter" style="margin:0"><button class="sec">{{ _("Annahmen speichern") }}</button>
+        {% if ausblick.eigen %}<button class="sec" name="zurueck" value="1">{{ _("Zurück zur Berechnung") }}</button>{% endif %}</div>
     </form>
   </div>
-</div>
+</section>
 
-{% if positionen %}
-<div class="row">
-  <div class="card" style="flex:2;min-width:340px">
-    <h2>{{ _("Depot-Positionen") }} ({{ letzter[8:] }}.{{ letzter[5:7] }}.{{ letzter[:4] }})</h2>
-    <table>
-      <tr><th>{{ _("Wertpapier") }}</th><th>{{ _("Klasse") }}</th><th class="r">{{ _("Stück") }}</th><th class="r">{{ _("Kurs") }}</th><th class="r">{{ _("Wert") }}</th><th class="r">{{ _("Gewinn") }}</th></tr>
-      {% for p in positionen %}<tr>
-        <td>{{ p.name }}<br><span class="muted" style="font-size:12px">{{ p.isin }}</span></td>
-        <td class="muted">{{ p.assetklasse }}</td>
-        <td class="r">{{ ('%.4f'|format(p.stueck)).rstrip('0').rstrip('.').replace('.', ',') }}</td>
-        <td class="r">{{ p.kurs|eur }}</td>
-        <td class="r">{{ p.wert|eur }}</td>
-        <td class="r {{ 'pos' if (p.gewinn_abs or 0) >= 0 else 'neg' }}">{% if p.gewinn_abs is not none %}{{ p.gewinn_abs|eur }}{% if p.gewinn_rel is not none %}<br><span style="font-size:12px">{{ ('%+.1f'|format(p.gewinn_rel)).replace('.', ',') }} %</span>{% endif %}{% else %}–{% endif %}</td>
-      </tr>{% endfor %}
-      <tr><td colspan="4"><b>{{ _("Summe") }}</b></td><td class="r"><b>{{ depot_wert|eur }}</b></td>
-        {% if depot_einstand is not none %}<td class="r {{ 'pos' if depot_wert >= depot_einstand else 'neg' }}"><b>{{ (depot_wert - depot_einstand)|eur }}</b></td>{% else %}<td class="r muted" title="{{ _("Einstand fehlt bei mindestens einer Position (z. B. nach PDF-Import)") }}">–</td>{% endif %}</tr>
-    </table>
+{# --- Ein Abschnitt pro Konto --- #}
+{% for a in aktuell %}
+<section class="vabschnitt" id="konto-{{ a.id }}">
+  <div class="vabschnitt-kopf">
+    <h2>{{ a.name|konto }}</h2>{% if (a.name|konto) != TYPNAME.get(a.typ) %}<span class="muted">{{ TYPNAME.get(a.typ, a.typ) }}</span>{% endif %}
+    <span class="v">{{ a.saldo|eur if a.saldo is not none else '–' }}</span><span class="muted" style="font-size:13px">{{ stand(a) }}</span>
   </div>
-  <div class="card"><h2>{{ _("Depot nach Assetklasse") }}</h2><div id="v_assets"></div></div>
-</div>
-{% endif %}
+  {% if a.saldo is none and a.typ != 'depot' %}<form method="post" class="filter"><input type="hidden" name="konto" value="{{ a.id }}"><input type="hidden" name="datum" value="{{ heute }}"><input name="saldo" placeholder="{{ _("Stand heute, z. B. 1.234,56") }}" required style="min-width:150px"><button class="sec">{{ _("Speichern") }}</button></form>{% endif %}
+  <div class="row">
+    <div class="card" style="flex:2;min-width:320px">
+      <div class="kartenkopf"><h2>{{ _("Wert und Einstand") if a.typ == 'depot' else _("Verlauf") }}</h2>{{ zeitraum('v_k' ~ a.id) }}</div>
+      <div class="zr-delta" id="v_k{{ a.id }}_delta"></div><div id="v_k{{ a.id }}"></div></div>
+    {% if a.typ == 'tagesgeld' and a.id == notg_konto and reichweite is not none %}{{ notgroschen() }}{% endif %}
+    {% if a.typ == 'depot' and a.assets %}<div class="card"><h2>{{ _("Depot nach Assetklasse") }}</h2><div id="v_assets{{ a.id }}"></div></div>{% endif %}
+  </div>
+  {% if a.typ == 'depot' and a.positionen %}
+  <div class="row">
+    <div class="card" style="min-width:320px">
+      <h2>{{ _("Depot-Positionen") }} ({{ a.pos_datum[8:] }}.{{ a.pos_datum[5:7] }}.{{ a.pos_datum[:4] }})</h2>
+      <div style="overflow-x:auto"><table>
+        <tr><th>{{ _("Wertpapier") }}</th><th>{{ _("Klasse") }}</th><th class="r">{{ _("Stück") }}</th><th class="r">{{ _("Kurs") }}</th><th class="r">{{ _("Wert") }}</th><th class="r">{{ _("Gewinn") }}</th></tr>
+        {% for p in a.positionen %}<tr>
+          <td>{{ p.name }}<br><span class="muted" style="font-size:12px">{{ p.isin }}</span></td>
+          <td class="muted">{{ p.assetklasse }}</td>
+          <td class="r">{{ ('%.4f'|format(p.stueck)).rstrip('0').rstrip('.').replace('.', ',') }}</td>
+          <td class="r">{{ p.kurs|eur }}</td>
+          <td class="r">{{ p.wert|eur }}</td>
+          <td class="r {{ 'pos' if (p.gewinn_abs or 0) >= 0 else 'neg' }}">{% if p.gewinn_abs is not none %}{{ p.gewinn_abs|eur }}{% if p.gewinn_rel is not none %}<br><span style="font-size:12px">{{ ('%+.1f'|format(p.gewinn_rel)).replace('.', ',') }} %</span>{% endif %}{% else %}–{% endif %}</td>
+        </tr>{% endfor %}
+        <tr><td colspan="4"><b>{{ _("Summe") }}</b></td><td class="r"><b>{{ a.depot_wert|eur }}</b></td>
+          {% if a.depot_einstand is not none %}<td class="r {{ 'pos' if a.depot_wert >= a.depot_einstand else 'neg' }}"><b>{{ (a.depot_wert - a.depot_einstand)|eur }}</b></td>{% else %}<td class="r muted" title="{{ _("Einstand fehlt bei mindestens einer Position (z. B. nach PDF-Import)") }}">–</td>{% endif %}</tr>
+      </table></div>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+{% if notg_konto is none and reichweite is not none %}<div class="row">{{ notgroschen() }}</div>{% endif %}
+
+<details class="card vabschnitt">
+  <summary><b>{{ _("Stand von Hand eintragen") }}</b></summary>
+  <p class="muted">{{ _("Konten mit CSV-Export liefern den Stand automatisch. Für Korrekturen oder fehlende Stände:") }}</p>
+  <form method="post" class="filter" style="margin:0">
+    <select name="konto">{% for k in konten %}<option value="{{ k.id }}">{{ k.name|konto }}</option>{% endfor %}</select>
+    <input type="date" name="datum" value="{{ heute }}" required>
+    <input name="saldo" placeholder="z. B. 12.345,67" required>
+    <button>{{ _("Speichern") }}</button>
+  </form>
+</details>
 {% endblock %}
 {% block scripts %}
 <script>
 const V = {{ daten|tojson }};
-const serie = (name, punkte, farbe) => ({name, punkte, farbe});
-linien(document.getElementById("v_gesamt"), [serie({{ _("Gesamt")|tojson }}, V.gesamt, "var(--c1)")]);
-linien(document.getElementById("v_tg"), [serie({{ _("Tagesgeld")|tojson }}, V.tagesgeld, "var(--c3)")]);
-linien(document.getElementById("v_depot"), [serie({{ _("Wert")|tojson }}, V.depot, "var(--c1)"), serie({{ _("Eingesetzt")|tojson }}, V.einstand, "var(--c7)")]);
-linien(document.getElementById("v_giro"), [serie({{ _("Girokonto")|tojson }}, V.giro, "var(--c2)")]);
-donut(document.getElementById("v_verteilung"), V.verteilung, {{ _("Vermögen")|tojson }});
-if (document.getElementById("v_assets")) donut(document.getElementById("v_assets"), V.assets, {{ _("Depot")|tojson }});
+const byId = id => document.getElementById(id);
+const serie = (name, punkte, farbe, extra) => Object.assign({name, punkte: punkte || [], farbe}, extra || {});
+const zr = (id, serien) => zeitraumChart(byId(id), serien, {seg: byId(id + "_seg"), delta: byId(id + "_delta"), key: id});
+zr("v_gesamt", [serie({{ _("Gesamt")|tojson }}, V.gesamt, "var(--c1)")]);
+donut(byId("v_verteilung"), V.verteilung, {{ _("Vermögen")|tojson }});
+const FARBE = {giro: "var(--c2)", tagesgeld: "var(--c3)", depot: "var(--c1)", bargeld: "var(--c4)", darlehen: "var(--c8)"};
+{% for a in aktuell %}
+zr("v_k{{ a.id }}", [serie({{ (_("Wert") if a.typ == 'depot' else a.name|konto)|tojson }}, V.konten[{{ a.id }}].punkte, FARBE[{{ a.typ|tojson }}] || "var(--c5)")
+  {%- if a.typ == 'depot' %}, serie({{ _("Eingesetzt")|tojson }}, V.konten[{{ a.id }}].einstand, "var(--c7)"){% endif %}]);
+{% if a.typ == 'depot' and a.assets %}donut(byId("v_assets{{ a.id }}"), V.konten[{{ a.id }}].assets, {{ _("Depot")|tojson }});{% endif %}
+{% endfor %}
+
+// Ausblick: rechnet live beim Tippen, gespeichert wird erst mit „Annahmen speichern“
+const zahlDe = s => {
+  s = String(s || "").replace(/[€%\s\u00a0]/g, "");
+  if (!s) return null;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  const v = parseFloat(s); return isNaN(v) ? null : v;
+};
+let abJahre = 5;
+try { abJahre = parseInt(localStorage.getItem("ausblick_jahre"), 10) || 5; } catch (e) { /* egal */ }
+function ausblick() {
+  const f = byId("ab_form"), a = Object.assign({}, V.ausblick);
+  ["sparrate", "anteil", "rendite", "zins"].forEach(k => { const v = zahlDe(f.elements[k].value); if (v !== null) a[k] = v; });
+  const p = prognose(a, abJahre);
+  document.querySelectorAll("#ab_seg a").forEach(x => x.classList.toggle("on", +x.dataset.j === abJahre));
+  byId("ab_ende").textContent = fmt(p.ende);
+  byId("ab_datum").textContent = "· " + new Date(p.gesamt[p.gesamt.length - 1].datum).toLocaleDateString(document.documentElement.lang === "de" ? "de-DE" : "en-GB", {month: "short", year: "numeric"});
+  byId("ab_ein").textContent = fmt(p.eingezahlt);
+  byId("ab_ertrag").textContent = (p.ertrag >= 0 ? "+" : "−") + fmt(Math.abs(p.ertrag));
+  byId("ab_ertrag").className = "v " + (p.ertrag >= 0 ? "pos" : "neg");
+  const ab = new Date(Date.parse(a.heute) - abJahre * 365.25 * 864e5).toISOString().slice(0, 10);
+  linien(byId("v_ausblick"), [
+    serie({{ _("Bisher")|tojson }}, V.gesamt.filter(x => x.datum >= ab), "var(--c1)"),
+    serie({{ _("Prognose")|tojson }}, p.gesamt, "var(--c1)", {gestrichelt: true, ohnePunkte: true}),
+    serie({{ _("Nur Einzahlungen")|tojson }}, p.ohne, "var(--c7)", {gestrichelt: true, ohnePunkte: true}),
+  ], 280, {markierung: {datum: a.heute, text: {{ _("heute")|tojson }}}});
+}
+document.querySelectorAll("#ab_seg a").forEach(x => x.addEventListener("click", e => {
+  e.preventDefault(); abJahre = +x.dataset.j;
+  try { localStorage.setItem("ausblick_jahre", abJahre); } catch (e2) { /* egal */ }
+  ausblick();
+}));
+byId("ab_form").addEventListener("input", ausblick);
+ausblick();
 </script>
 {% endblock %}
