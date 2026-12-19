@@ -354,3 +354,14 @@ NEU IN VERSION 1.12.0
 - Neuer Ausblick: Hochrechnung für 1, 5 oder 10 Jahre aus monatlicher Sparrate, Anteil fürs Depot, Depot-Rendite und
   Tagesgeld-Zins. Die Sparrate wird aus den Buchungen ermittelt, alle Werte lassen sich ändern und speichern.
 - "Stand von Hand eintragen" steht eingeklappt ganz unten; Konten ohne Stand zeigen das Eingabefeld in ihrem Abschnitt.
+
+NEU IN VERSION 1.13.0
+- Ausblick bis zur Rente: Neben 1, 5 und 10 Jahren gibt es jetzt 20 und 30 Jahre sowie "Rente". Dafür den Rentenbeginn
+  (Monat) eintragen; er wird mit "Annahmen speichern" gemerkt und bleibt auch bei "Zurück zur Berechnung" erhalten.
+- Neue Kennzahl "Depot am Ende" mit heutigem Stand, eingezahltem Betrag und Rendite; die Depot-Prognose ist zusätzlich
+  als eigene Linie im Diagramm.
+- Buchungen auf dem Handy: Gegenpartei und Verwendungszweck sind wieder zu sehen (sie waren ausgeblendet). Jede Buchung
+  zeigt oben Datum, Konto und Betrag, darunter den Text; lange Verwendungszwecke sind auf drei Zeilen gekürzt, Antippen
+  zeigt den ganzen Text. Beträge brechen auch am Computer nicht mehr um.
+- Kaufkraft: Neues Feld "Inflation pro Jahr (%)" (Standard 2 %) und der Schalter "In heutiger Kaufkraft". Damit zeigt
+  der Ausblick alle Beträge in heutigem Geld, was gerade bei 20 oder 30 Jahren einen großen Unterschied macht.

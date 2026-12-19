@@ -30,18 +30,18 @@
   <tr class="kopf"><th class="sel"><input type="checkbox" id="alle" title="{{ _("Alle sichtbaren auswählen") }}" onchange="alleWaehlen(this.checked)"></th><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("Konto") }}</th><th class="r">{{ _("Betrag") }}</th><th>{{ _("Kategorie") }}</th>{% if toepfe %}<th>{{ _("Spartopf") }}</th>{% endif %}<th></th></tr>
   {% for b in rows %}<tr>
     <td class="sel"><input type="checkbox" class="zsel" value="{{ b.id }}" onclick="zeileWaehlen(event, this)"></td>
-    <td>{{ b.datum[8:] }}.{{ b.datum[5:7] }}.{{ b.datum[2:4] }}</td>
-    <td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span>
+    <td class="dt">{{ b.datum[8:] }}.{{ b.datum[5:7] }}.{{ b.datum[2:4] }}</td>
+    <td class="txt"><span class="gp">{{ b.gegenpartei }}</span>{% if b.zweck %}<br><span class="muted zw" style="font-size:13px">{{ b.zweck }}</span>{% endif %}
       {% if b.teil_von or b.betrag_orig is not none %}<br><span class="tag" style="font-size:12px" title="{{ _("Teil einer aufgeteilten Buchung") }}">{{ _("aufgeteilt") }}{% if b.betrag_orig is not none %} ({{ _("gesamt") }} {{ b.betrag_orig|abs|eur }}){% endif %}</span>{% endif %}</td>
-    <td class="muted">{{ b.konto|konto }}</td>
-    <td class="r {{ 'pos' if b.betrag>0 else '' }}">{{ b.betrag|eur }}</td>
-    <td>
+    <td class="muted kto">{{ b.konto|konto }}</td>
+    <td class="r btr {{ 'pos' if b.betrag>0 else '' }}">{{ b.betrag|eur }}</td>
+    <td class="kat">
       <select onchange="setzen({{ b.id }}, this)">
         {% for k in kategorien|abc %}<option value="{{ k }}" {{ 'selected' if k==b.kategorie }}>{{ k|kat }}</option>{% endfor %}
       </select>
       {% if b.via %}<div class="muted" style="font-size:12px;margin-top:3px" title="{{ _("Diese Buchung geht an bzw. kommt von einem eigenen Konto. Die Kategorie richtet sich nach der Einstellung dieses Kontos unter Import → Konten.") }}">{{ _("↳ lt. Konto-Einstellung") }} ({{ b.via }})</div>{% endif %}
     </td>
-    <td><button type="button" class="sec" title="{{ _("Regel aus dieser Buchung erstellen") }}"
+    <td class="akt"><button type="button" class="sec" title="{{ _("Regel aus dieser Buchung erstellen") }}"
         data-gp="{{ b.gegenpartei }}" data-zweck="{{ b.zweck }}" data-kat="{{ b.kategorie }}"
         onclick="regelAusZeile(this)">{{ _("Regel") }}</button>
       {% if b.teil_von or b.betrag_orig is not none %}<form method="post" action="{{ url_for('buchung_teilen_aufheben', bid=b.id) }}" style="display:inline" onsubmit="return confirm({{ _js('Aufteilung aufheben? Die Teile werden wieder zu einer Buchung.') }})"><button class="sec" title="{{ _("Aufteilung aufheben") }}">{{ _("Teilung ✕") }}</button></form>
@@ -86,6 +86,8 @@
 {% block scripts %}
 <script>
 const dlg = document.getElementById("dlg");
+// Handy: lange Verwendungszwecke sind auf drei Zeilen gekürzt, Antippen zeigt den ganzen Text
+document.querySelectorAll("table.buch td.txt").forEach(td => td.addEventListener("click", () => td.classList.toggle("auf")));
 const tdlg = document.getElementById("tdlg");
 const KATS = {{ kategorien|abc|kat_paare|tojson }};
 let tGesamt = 0, tKat = "", tBulk = false;

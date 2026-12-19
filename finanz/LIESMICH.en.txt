@@ -359,3 +359,14 @@ NEW IN VERSION 1.12.0
   return and savings interest. Monthly savings are derived from the transactions; all values can be changed and saved.
 - "Stand von Hand eintragen" (enter balance manually) is collapsed at the bottom; accounts without a balance show the
   input in their own section.
+
+NEW IN VERSION 1.13.0
+- Outlook until retirement: besides 1, 5 and 10 years there are now 20 and 30 years and "Retirement". Enter the month
+  retirement starts; "Annahmen speichern" (save assumptions) remembers it and it is kept when resetting the assumptions.
+- New figure "Portfolio at the end" with today's value, the amount paid in and the return; the portfolio projection is
+  also drawn as its own line.
+- Transactions on a phone: payee and purpose are visible again (they were hidden). Each transaction shows date, account
+  and amount at the top and the text below; long purposes are cut to three lines, tapping shows the full text. Amounts
+  no longer wrap on a computer either.
+- Purchasing power: new field "Inflation per year (%)" (default 2 %) and the switch "In today's purchasing power". The
+  outlook then shows all amounts in today's money, which matters a lot over 20 or 30 years.

@@ -253,10 +253,12 @@ function zeitraumChart(host, serien, opts = {}) {
 
 // --- Vermögens-Ausblick: Monat für Monat mit Zinseszins -------------------------------------------
 // a: {start:{depot,spar,rest}, sparrate, anteil (% ins Depot), rendite (% p. a. Depot), zins (% p. a. Tagesgeld), heute}
-function prognose(a, jahre) {
+// monate: Länge der Prognose in Monaten. kaufkraft: alle Beträge in heutigem Geld (abgezinst mit a.inflation % p. a.)
+function prognose(a, monate, kaufkraft) {
   const rd = Math.pow(1 + a.rendite / 100, 1 / 12) - 1, rz = Math.pow(1 + a.zins / 100, 1 / 12) - 1;
   const anteil = Math.min(1, Math.max(0, a.anteil / 100)), r2 = v => Math.round(v * 100) / 100;
-  let depot = a.start.depot, spar = a.start.spar, ein = 0;
+  const ri = Math.pow(1 + (kaufkraft ? a.inflation || 0 : 0) / 100, 1 / 12) - 1;
+  let depot = a.start.depot, spar = a.start.spar, ein = 0, einDepot = 0, f = 1;
   const start = depot + spar + a.start.rest, h = new Date(a.heute + "T00:00:00Z");
   const datum = m => {
     const y = h.getUTCFullYear() + Math.floor((h.getUTCMonth() + m) / 12), mo = (h.getUTCMonth() + m) % 12;
@@ -264,15 +266,26 @@ function prognose(a, jahre) {
     return new Date(Date.UTC(y, mo, Math.min(h.getUTCDate(), tage))).toISOString().slice(0, 10);
   };
   const gesamt = [{datum: a.heute, saldo: r2(start)}], ohne = [{datum: a.heute, saldo: r2(start)}];
-  for (let m = 1; m <= jahre * 12; m++) {
+  const depotReihe = [{datum: a.heute, saldo: r2(depot)}];
+  for (let m = 1; m <= monate; m++) {
     depot = depot * (1 + rd) + a.sparrate * anteil;
     spar = spar * (1 + rz) + a.sparrate * (1 - anteil);
-    ein += a.sparrate;
-    gesamt.push({datum: datum(m), saldo: r2(depot + spar + a.start.rest)});
+    f /= 1 + ri;                                   // Kaufkraft-Faktor dieses Monats (1 = nominal)
+    ein += a.sparrate * f; einDepot += a.sparrate * anteil * f;
+    gesamt.push({datum: datum(m), saldo: r2((depot + spar + a.start.rest) * f)});
     ohne.push({datum: datum(m), saldo: r2(start + ein)});
+    depotReihe.push({datum: datum(m), saldo: r2(depot * f)});
   }
+  depot *= f; spar *= f;
   const ende = gesamt[gesamt.length - 1].saldo;
-  return {gesamt, ohne, ende, start, eingezahlt: ein, ertrag: ende - start - ein, depot, spar};
+  return {gesamt, ohne, ende, start, eingezahlt: ein, ertrag: ende - start - ein, depot, spar, depotReihe,
+          depotEingezahlt: einDepot, depotErtrag: depot - a.start.depot - einDepot};
+}
+// Monate von heute (JJJJ-MM-TT) bis zum Rentenbeginn (JJJJ-MM); null, wenn er nicht in der Zukunft liegt
+function monateBis(heute, ziel) {
+  if (!/^\d{4}-\d{2}$/.test(ziel || "")) return null;
+  const m = (+ziel.slice(0, 4) - +heute.slice(0, 4)) * 12 + (+ziel.slice(5, 7) - +heute.slice(5, 7));
+  return m > 0 ? m : null;
 }
 
 // --- Sankey (Geldfluss) -------------------------------------------------------------------------

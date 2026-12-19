@@ -3545,7 +3545,7 @@ def notgroschen_ausgaben():
 
 
 VERM_REIHENFOLGE = {"giro": 0, "tagesgeld": 1, "depot": 2, "bargeld": 3, "darlehen": 4}
-AUSBLICK_RENDITE, AUSBLICK_ZINS = 5.0, 2.0     # Standard-Annahmen in % pro Jahr (Depot, Tagesgeld)
+AUSBLICK_RENDITE, AUSBLICK_ZINS, AUSBLICK_INFLATION = 5.0, 2.0, 2.0   # Standard-Annahmen in % pro Jahr (Depot, Tagesgeld, Inflation)
 
 
 def ausblick_werte(aktuell, sparen_perioden):
@@ -3572,26 +3572,47 @@ def ausblick_werte(aktuell, sparen_perioden):
         anteil = min(1.0, zuwachs / rate) if rate > 0 else 0.0
     else:
         anteil = 0.5
-    auto = {"sparrate": round(rate, 2), "anteil": round(anteil * 100), "rendite": AUSBLICK_RENDITE, "zins": AUSBLICK_ZINS}
+    auto = {"sparrate": round(rate, 2), "anteil": round(anteil * 100), "rendite": AUSBLICK_RENDITE, "zins": AUSBLICK_ZINS,
+            "inflation": AUSBLICK_INFLATION}
+    gespeichert = ausblick_gespeichert()
     try:
-        eigen = {k: float(v) for k, v in json.loads(einst("ausblick", "") or "{}").items() if k in auto}
-    except (ValueError, TypeError, AttributeError):
+        eigen = {k: float(v) for k, v in gespeichert.items() if k in auto}
+    except (ValueError, TypeError):
         eigen = {}
+    rente = gespeichert.get("rente") if rente_gueltig(gespeichert.get("rente")) else None
     start = {"depot": 0.0, "spar": 0.0, "rest": 0.0}
     for a in aktuell:
         topf = "depot" if a["typ"] == "depot" else "spar" if a["typ"] in ("tagesgeld", "bargeld") else "rest"
         start[topf] += a["saldo"] or 0
     return dict(auto, **eigen, auto=auto, eigen=bool(eigen), hat_depot=bool(depots), heute=date.today().isoformat(),
-                start={k: round(v, 2) for k, v in start.items()})
+                rente=rente, start={k: round(v, 2) for k, v in start.items()})
+
+
+def ausblick_gespeichert():
+    """Gespeicherte Ausblick-Einstellungen: eigene Annahmen und der Rentenbeginn („rente“, JJJJ-MM)."""
+    try:
+        werte = json.loads(einst("ausblick", "") or "{}")
+    except ValueError:
+        return {}
+    return werte if isinstance(werte, dict) else {}
+
+
+def rente_gueltig(wert):
+    """Rentenbeginn als JJJJ-MM, frühestens dieser Monat und höchstens 60 Jahre in der Zukunft."""
+    if not isinstance(wert, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", wert):
+        return False
+    heute = date.today()
+    return f"{heute.year:04d}-{heute.month:02d}" <= wert <= f"{heute.year + 60:04d}-12"
 
 
 @app.route("/vermoegen/ausblick", methods=["POST"])
 def ausblick_speichern():
-    if request.form.get("zurueck"):
-        einst_setzen("ausblick", "")
+    rente = ausblick_gespeichert().get("rente")
+    if request.form.get("zurueck"):       # Annahmen zurücksetzen, der Rentenbeginn bleibt
+        einst_setzen("ausblick", json.dumps({"rente": rente}) if rente_gueltig(rente) else "")
         flash(tr("Ausblick rechnet wieder mit den automatisch ermittelten Werten."))
     else:
-        grenzen = {"sparrate": (0, 1e7), "anteil": (0, 100), "rendite": (-50, 50), "zins": (-10, 20)}
+        grenzen = {"sparrate": (0, 1e7), "anteil": (0, 100), "rendite": (-50, 50), "zins": (-10, 20), "inflation": (-5, 20)}
         werte = {}
         for k, (lo, hi) in grenzen.items():
             v = zahl(request.form.get(k, ""))
@@ -3602,6 +3623,15 @@ def ausblick_speichern():
                 auto = zahl(request.form.get("auto_" + k, ""))
                 if auto is None or abs(v - auto) > 0.005:   # unveränderte Werte bleiben automatisch
                     werte[k] = v
+        rente = (request.form.get("rente") or "").strip()
+        m = re.fullmatch(r"(\d{1,2})[./](\d{4})", rente)     # Browser ohne Monatsfeld: MM.JJJJ
+        if m:
+            rente = f"{m.group(2)}-{int(m.group(1)):02d}"
+        if rente:
+            if not rente_gueltig(rente):
+                flash(tr("Bitte einen Rentenbeginn zwischen heute und in 60 Jahren eingeben."))
+                return redirect(url_for("vermoegen") + "#ausblick")
+            werte["rente"] = rente
         einst_setzen("ausblick", json.dumps(werte) if werte else "")
         flash(tr("Annahmen für den Ausblick gespeichert."))
     db().commit()

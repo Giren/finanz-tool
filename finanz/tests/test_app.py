@@ -477,6 +477,43 @@ class Vermoegen(Basis):
             self.assertEqual(A.einst("ausblick"), "")
             self.assertEqual(A.ausblick_werte([], [])["rendite"], A.AUSBLICK_RENDITE)
 
+    def test_ausblick_rentenbeginn(self):
+        j = date.today().year + 30
+        form = {"sparrate": "250,00", "auto_sparrate": "250.0", "anteil": "40", "auto_anteil": "40",
+                "rendite": "6,5", "auto_rendite": "5.0", "zins": "2,0", "auto_zins": "2.0", "rente": f"{j}-04"}
+        self.client.post("/vermoegen/ausblick", data=form)
+        with A.app.test_request_context("/"):
+            self.assertEqual(json.loads(A.einst("ausblick")), {"rendite": 6.5, "rente": f"{j}-04"})
+            a = A.ausblick_werte([], [])
+            self.assertEqual((a["rente"], a["rendite"], a["eigen"]), (f"{j}-04", 6.5, True))
+        self.assertIn(f'value="{j}-04"', self.client.get("/vermoegen").get_data(as_text=True))
+        self.client.post("/vermoegen/ausblick", data=dict(form, rente=f"05.{j}"))     # Schreibweise MM.JJJJ
+        with A.app.test_request_context("/"):
+            self.assertEqual(A.ausblick_werte([], [])["rente"], f"{j}-05")
+        for falsch in ["1999-01", f"{j}-13", f"{date.today().year + 61}-01", "bald"]:   # ungültig: alter Wert bleibt
+            self.client.post("/vermoegen/ausblick", data=dict(form, rente=falsch))
+            with A.app.test_request_context("/"):
+                self.assertEqual(A.ausblick_werte([], [])["rente"], f"{j}-05", falsch)
+        self.client.post("/vermoegen/ausblick", data={"zurueck": "1"})                # Annahmen zurück, Rente bleibt
+        with A.app.test_request_context("/"):
+            a = A.ausblick_werte([], [])
+            self.assertEqual((a["rente"], a["rendite"], a["eigen"]), (f"{j}-05", A.AUSBLICK_RENDITE, False))
+        self.client.post("/vermoegen/ausblick", data=dict(form, rente=""))           # leer = kein Rentenbeginn
+        with A.app.test_request_context("/"):
+            self.assertIsNone(A.ausblick_werte([], [])["rente"])
+
+    def test_ausblick_inflation(self):
+        with A.app.test_request_context("/"):
+            self.assertEqual(A.ausblick_werte([], [])["inflation"], A.AUSBLICK_INFLATION)
+        form = {"inflation": "2,5", "auto_inflation": "2.0"}
+        self.client.post("/vermoegen/ausblick", data=form)
+        with A.app.test_request_context("/"):
+            self.assertEqual(A.ausblick_werte([], [])["inflation"], 2.5)
+        self.client.post("/vermoegen/ausblick", data=dict(form, inflation="25"))    # ungültig: alter Wert bleibt
+        with A.app.test_request_context("/"):
+            self.assertEqual(A.ausblick_werte([], [])["inflation"], 2.5)
+        self.assertIn('id="ab_kaufkraft"', self.client.get("/vermoegen").get_data(as_text=True))
+
 
 class Seiten(Basis):
     """Jede Seite muss ohne Serverfehler laden – leer und mit Daten, auf Deutsch und Englisch."""

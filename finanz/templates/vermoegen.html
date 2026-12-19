@@ -47,22 +47,27 @@
   <div class="vabschnitt-kopf"><h2>{{ _("Ausblick") }}</h2></div>
   <div class="card">
     <div class="kartenkopf"><h2>{{ _("Wohin entwickelt sich dein Vermögen?") }}</h2>
-      <span class="seg" id="ab_seg">{% for j, t in [(1, _("1 Jahr")), (5, _("5 Jahre")), (10, _("10 Jahre"))] %}<a href="#" role="button" data-j="{{ j }}">{{ t }}</a>{% endfor %}</span></div>
+      <span class="seg" id="ab_seg">{% for j, t, l in [('1', _("1 J."), _("1 Jahr")), ('5', _("5 J."), _("5 Jahre")), ('10', _("10 J."), _("10 Jahre")), ('20', _("20 J."), _("20 Jahre")), ('30', _("30 J."), _("30 Jahre")), ('rente', _("Rente"), _("Bis zum Rentenbeginn"))] %}<a href="#" role="button" data-j="{{ j }}" title="{{ l }}">{{ t }}</a>{% endfor %}</span></div>
     <form method="post" action="{{ url_for('ausblick_speichern') }}" id="ab_form">
       <div class="ausblick-eingaben">
         <label>{{ _("Sparrate pro Monat (€)") }}<input name="sparrate" inputmode="decimal" value="{{ ('%.2f'|format(ausblick.sparrate)).replace('.', ',') }}"></label>
         <label>{{ _("Davon ins Depot (%)") }}<input name="anteil" inputmode="decimal" value="{{ ('%.0f'|format(ausblick.anteil)) }}"></label>
         <label>{{ _("Depot-Rendite pro Jahr (%)") }}<input name="rendite" inputmode="decimal" value="{{ ('%.1f'|format(ausblick.rendite)).replace('.', ',') }}"></label>
         <label>{{ _("Tagesgeld-Zins pro Jahr (%)") }}<input name="zins" inputmode="decimal" value="{{ ('%.1f'|format(ausblick.zins)).replace('.', ',') }}"></label>
+        <label>{{ _("Inflation pro Jahr (%)") }}<input name="inflation" inputmode="decimal" value="{{ ('%.1f'|format(ausblick.inflation)).replace('.', ',') }}"></label>
+        <label>{{ _("Rentenbeginn (Monat)") }}<input type="month" name="rente" id="ab_rente" value="{{ ausblick.rente or '' }}" min="{{ heute[:7] }}" placeholder="{{ _("JJJJ-MM") }}"><span class="ab-hinweis" id="ab_rente_info"></span></label>
       </div>
-      {% for k in ['sparrate', 'anteil', 'rendite', 'zins'] %}<input type="hidden" name="auto_{{ k }}" value="{{ ausblick.auto[k] }}">{% endfor %}
+      <label class="chk ab-kaufkraft"><input type="checkbox" id="ab_kaufkraft"> <span>{{ _("In heutiger Kaufkraft") }} <span class="muted">{{ _("(Beträge um die Inflation bereinigt)") }}</span></span></label>
+      {% for k in ['sparrate', 'anteil', 'rendite', 'zins', 'inflation'] %}<input type="hidden" name="auto_{{ k }}" value="{{ ausblick.auto[k] }}">{% endfor %}
       <div class="row ausblick-kpis">
         <div class="kpi"><div class="l">{{ _("Erwarteter Stand") }} <span id="ab_datum"></span></div><div class="v" id="ab_ende">–</div></div>
+        <div class="kpi" id="ab_depot_kpi"><div class="l">{{ _("Depot am Ende") }}</div><div class="v" id="ab_depot">–</div>
+          <div class="muted" style="font-size:12.5px" id="ab_depot_info"></div></div>
         <div class="kpi"><div class="l">{{ _("davon neu eingezahlt") }}</div><div class="v" id="ab_ein">–</div></div>
         <div class="kpi"><div class="l">{{ _("davon Rendite und Zinsen") }}</div><div class="v" id="ab_ertrag">–</div></div>
       </div>
       <div id="v_ausblick"></div>
-      <p class="muted" style="font-size:13px;margin:8px 0">{{ _('Vereinfachte Rechnung: Das Girokonto bleibt gleich, die Sparrate geht anteilig ins Depot (Rendite) und aufs Tagesgeld (Zins), monatlich mit Zinseszins. Ohne Inflation, Steuern und Kursschwankungen.') }}
+      <p class="muted" style="font-size:13px;margin:8px 0">{{ _('Vereinfachte Rechnung: Das Girokonto bleibt gleich, die Sparrate geht anteilig ins Depot (Rendite) und aufs Tagesgeld (Zins), monatlich mit Zinseszins. Ohne Steuern und Kursschwankungen; die Inflation wird nur mit „In heutiger Kaufkraft“ berücksichtigt.') }}
         {{ _('Automatisch ermittelt: {s} pro Monat (Median von „Sparen“ der letzten vollständigen Perioden bzw. was zuletzt ins Depot geflossen ist), davon {p} % ins Depot.', s=ausblick.auto.sparrate|eur, p='%.0f'|format(ausblick.auto.anteil)) }}</p>
       <div class="filter" style="margin:0"><button class="sec">{{ _("Annahmen speichern") }}</button>
         {% if ausblick.eigen %}<button class="sec" name="zurueck" value="1">{{ _("Zurück zur Berechnung") }}</button>{% endif %}</div>
@@ -143,30 +148,60 @@ const zahlDe = s => {
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   const v = parseFloat(s); return isNaN(v) ? null : v;
 };
-let abJahre = 5;
-try { abJahre = parseInt(localStorage.getItem("ausblick_jahre"), 10) || 5; } catch (e) { /* egal */ }
+const AB_WAHL = ["1", "5", "10", "20", "30", "rente"];
+let abWahl = "5";
+try { const w = localStorage.getItem("ausblick_jahre"); if (AB_WAHL.includes(w)) abWahl = w; } catch (e) { /* egal */ }
+// Rentenbeginn: JJJJ-MM (Monatsfeld) oder MM.JJJJ (Browser ohne Monatsfeld)
+const renteWert = () => {
+  const v = (byId("ab_rente").value || "").trim(), m = v.match(/^(\d{1,2})[./](\d{4})$/);
+  return m ? `${m[2]}-${m[1].padStart(2, "0")}` : v;
+};
 function ausblick() {
   const f = byId("ab_form"), a = Object.assign({}, V.ausblick);
-  ["sparrate", "anteil", "rendite", "zins"].forEach(k => { const v = zahlDe(f.elements[k].value); if (v !== null) a[k] = v; });
-  const p = prognose(a, abJahre);
-  document.querySelectorAll("#ab_seg a").forEach(x => x.classList.toggle("on", +x.dataset.j === abJahre));
+  ["sparrate", "anteil", "rendite", "zins", "inflation"].forEach(k => { const v = zahlDe(f.elements[k].value); if (v !== null) a[k] = v; });
+  const bisRente = monateBis(a.heute, renteWert());
+  const info = byId("ab_rente_info");
+  if (bisRente) info.textContent = txf({{ _("in {j} Jahren")|tojson }}, {j: (bisRente / 12).toLocaleString("de-DE", {maximumFractionDigits: 1})});
+  else info.textContent = renteWert() ? {{ _("liegt nicht in der Zukunft")|tojson }} : "";
+  const wahl = abWahl === "rente" && !bisRente ? "30" : abWahl;   // ohne Rentenbeginn: 30 Jahre
+  const monate = wahl === "rente" ? bisRente : +wahl * 12;
+  const real = byId("ab_kaufkraft").checked;
+  const p = prognose(a, monate, real);
+  document.querySelectorAll("#ab_seg a").forEach(x => x.classList.toggle("on", x.dataset.j === wahl));
+  const ende = p.gesamt[p.gesamt.length - 1].datum, sprache = document.documentElement.lang === "de" ? "de-DE" : "en-GB";
   byId("ab_ende").textContent = fmt(p.ende);
-  byId("ab_datum").textContent = "· " + new Date(p.gesamt[p.gesamt.length - 1].datum).toLocaleDateString(document.documentElement.lang === "de" ? "de-DE" : "en-GB", {month: "short", year: "numeric"});
+  byId("ab_datum").textContent = "· " + new Date(ende).toLocaleDateString(sprache, {month: "short", year: "numeric"}) + (real ? " · " + {{ _("heutige Kaufkraft")|tojson }} : "");
   byId("ab_ein").textContent = fmt(p.eingezahlt);
   byId("ab_ertrag").textContent = (p.ertrag >= 0 ? "+" : "−") + fmt(Math.abs(p.ertrag));
   byId("ab_ertrag").className = "v " + (p.ertrag >= 0 ? "pos" : "neg");
-  const ab = new Date(Date.parse(a.heute) - abJahre * 365.25 * 864e5).toISOString().slice(0, 10);
-  linien(byId("v_ausblick"), [
+  const mitDepot = a.start.depot > 0 || a.anteil > 0;
+  byId("ab_depot_kpi").hidden = !mitDepot;
+  byId("ab_depot").textContent = fmt(p.depot);
+  byId("ab_depot_info").textContent = txf({{ _("heute {h} · eingezahlt {e} · Rendite {r}")|tojson }},
+    {h: fmt(a.start.depot), e: fmt(p.depotEingezahlt), r: (p.depotErtrag >= 0 ? "+" : "−") + fmt(Math.abs(p.depotErtrag))});
+  const ab = new Date(Date.parse(a.heute) - Math.min(monate, 120) / 12 * 365.25 * 864e5).toISOString().slice(0, 10);
+  const serien = [
     serie({{ _("Bisher")|tojson }}, V.gesamt.filter(x => x.datum >= ab), "var(--c1)"),
     serie({{ _("Prognose")|tojson }}, p.gesamt, "var(--c1)", {gestrichelt: true, ohnePunkte: true}),
-    serie({{ _("Nur Einzahlungen")|tojson }}, p.ohne, "var(--c7)", {gestrichelt: true, ohnePunkte: true}),
-  ], 280, {markierung: {datum: a.heute, text: {{ _("heute")|tojson }}}});
+  ];
+  if (mitDepot) serien.push(serie({{ _("Depot")|tojson }}, p.depotReihe, "var(--c3)", {gestrichelt: true, ohnePunkte: true}));
+  serien.push(serie({{ _("Nur Einzahlungen")|tojson }}, p.ohne, "var(--c7)", {gestrichelt: true, ohnePunkte: true}));
+  linien(byId("v_ausblick"), serien, 280, {markierung: {datum: a.heute, text: {{ _("heute")|tojson }}}});
 }
 document.querySelectorAll("#ab_seg a").forEach(x => x.addEventListener("click", e => {
-  e.preventDefault(); abJahre = +x.dataset.j;
-  try { localStorage.setItem("ausblick_jahre", abJahre); } catch (e2) { /* egal */ }
+  e.preventDefault(); abWahl = x.dataset.j;
+  try { localStorage.setItem("ausblick_jahre", abWahl); } catch (e2) { /* egal */ }
+  if (abWahl === "rente" && !monateBis(V.ausblick.heute, renteWert())) {
+    byId("ab_rente").focus();
+    byId("ab_rente_info").textContent = {{ _("Bitte zuerst den Rentenbeginn eintragen.")|tojson }};
+    return;
+  }
   ausblick();
 }));
+try { byId("ab_kaufkraft").checked = localStorage.getItem("ausblick_kaufkraft") === "1"; } catch (e) { /* egal */ }
+byId("ab_kaufkraft").addEventListener("change", () => {
+  try { localStorage.setItem("ausblick_kaufkraft", byId("ab_kaufkraft").checked ? "1" : "0"); } catch (e) { /* egal */ }
+});
 byId("ab_form").addEventListener("input", ausblick);
 ausblick();
 </script>
