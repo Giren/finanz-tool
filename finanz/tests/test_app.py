@@ -538,6 +538,15 @@ class Seiten(Basis):
     def test_leere_datenbank(self):
         self.pruefe_alle()
 
+    def test_ausgaben_nach_kategorie_mit_einnahmen(self):
+        """Der Kreis bekommt die Einnahmen des Zeitraums mit, damit er den Anteil daran zeigen kann."""
+        self.oktober()
+        for url in ("/?monat=2026-10", "/analyse?z=gesamt", "/monate?m=2026-10"):   # /monate leitet zur Monatsauswertung
+            with self.subTest(url=url):
+                html = self.client.get(url, follow_redirects=True).get_data(as_text=True)
+                self.assertIn("{einnahmen: D.donut_einnahmen}", html)
+                self.assertRegex(html, r'"donut_einnahmen":\s*2000\.0')
+
     def test_mit_daten(self):
         self.oktober()
         self.saldo("2026-09-25", 1000.0)

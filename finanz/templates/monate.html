@@ -51,5 +51,5 @@
 <script>
 const D = {{ daten|tojson }};
 sankey(document.getElementById("sankey"), D.sankey);
-donut(document.getElementById("donut"), D.donut);
+donut(document.getElementById("donut"), D.donut, undefined, {einnahmen: D.donut_einnahmen});
 </script>{% endif %}{% endblock %}

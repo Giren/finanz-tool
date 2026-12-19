@@ -207,7 +207,7 @@ if (D.vorschau) linien(document.getElementById("vorschau"), [
   D.vorschau.seit.length ? {markierung: {datum: D.vorschau.heute, text: {{ _("heute")|tojson }}}} : {});
 sankey(document.getElementById("sankey"), D.sankey);
 sparks();
-donut(document.getElementById("donut"), D.donut);
+donut(document.getElementById("donut"), D.donut, undefined, {einnahmen: D.donut_einnahmen});
 balken(document.getElementById("verlauf"), D.verlauf.labels, [
   {name: {{ _("Einnahmen")|tojson }}, werte: D.verlauf.einnahmen, farbe: "var(--pos)"},
   {name: {{ _("Ausgaben")|tojson }}, werte: D.verlauf.ausgaben, farbe: "var(--neg)"},

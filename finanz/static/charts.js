@@ -47,10 +47,13 @@ addEventListener("resize", () => {
 
 // --- Donut ------------------------------------------------------------------------------------
 // daten: [{label, wert, href?}]  – mit href sind Segment und Legendeneintrag anklickbar
-function donut(host, daten, titel = tx("Ausgaben")) {
+// opts.einnahmen: zusätzlich den Anteil jeder Kategorie an den Einnahmen zeigen
+function donut(host, daten, titel = tx("Ausgaben"), opts = {}) {
   host.innerHTML = "";
   const summe = daten.reduce((a, d) => a + d.wert, 0);
   if (!summe) { host.innerHTML = `<p class="muted">${esc(tx("Keine Daten vorhanden."))}</p>`; return; }
+  const ein = opts.einnahmen > 0 ? opts.einnahmen : null;
+  const pz = (v, basis, stellen) => (v / basis * 100).toFixed(stellen).replace(".", ",") + " %";
   const svg = el("svg", {viewBox: "0 0 220 220", width: 220, height: 220, class: "chart"}, null);
   const R = 90, r = 56, cx = 110, cy = 110;
   let w0 = -Math.PI / 2;
@@ -64,7 +67,9 @@ function donut(host, daten, titel = tx("Ausgaben")) {
       ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} L ${cx - 0.01} ${cy - r} A ${r} ${r} 0 1 0 ${cx} ${cy - r} Z`
       : `M ${x0} ${y0} A ${R} ${R} 0 ${gross} 1 ${x1} ${y1} L ${x2} ${y2} A ${r} ${r} 0 ${gross} 0 ${x3} ${y3} Z`;
     const pa = el("path", {d: path, fill: farbe, style: d.href ? "cursor:pointer" : ""}, svg);
-    const html = tipZeile(farbe, d.label, fmt2(d.wert)) + `<div class="muted">${anteil} %${d.href ? " · " + esc(tx("Klick: Buchungen anzeigen")) : ""}</div>`;
+    const html = tipZeile(farbe, d.label, fmt2(d.wert)) + `<div class="muted">${ein
+      ? esc(txf(tx("{a} der Ausgaben · {e} der Einnahmen"), {a: anteil + " %", e: pz(d.wert, ein, 1)}))
+      : anteil + " %"}${d.href ? " · " + esc(tx("Klick: Buchungen anzeigen")) : ""}</div>`;
     pa.addEventListener("mousemove", e => { pa.setAttribute("opacity", ".8"); tipShow(e, html); });
     pa.addEventListener("mouseleave", () => { pa.removeAttribute("opacity"); tipHide(); });
     if (d.href) pa.addEventListener("click", () => { location.href = d.href; });
@@ -74,16 +79,30 @@ function donut(host, daten, titel = tx("Ausgaben")) {
   el("text", {x: cx, y: cy + 16, "text-anchor": "middle", style: "pointer-events:none"}, svg, titel);
   const wrap = document.createElement("div"); wrap.style.cssText = "display:flex;gap:20px;align-items:center;flex-wrap:wrap";
   wrap.appendChild(svg);
-  const l = document.createElement("div"); l.style.minWidth = "200px"; l.style.flex = "1";
+  const l = document.createElement("div"); l.style.minWidth = ein ? "280px" : "200px"; l.style.flex = "1";   // mit zwei Prozent-Spalten breiter
+  const prz = (text, titel) => `<span class="dl-p" title="${esc(titel)}">${text}</span>`;
+  if (ein) {   // Kopfzeile über den beiden Prozent-Spalten
+    const k = document.createElement("div"); k.className = "dl dl-kopf";
+    k.innerHTML = `<span></span><span>${prz(esc(tx("% Ausg.")), tx("Anteil an allen Ausgaben"))}${prz(esc(tx("% Einn.")), tx("Anteil an den Einnahmen"))}</span>`;
+    l.appendChild(k);
+  }
   daten.forEach((d, i) => {
     const farbe = d.farbe || FARBEN[i % FARBEN.length];
     const zeile = document.createElement(d.href ? "a" : "div");
     zeile.className = "dl" + (d.href ? " link" : "");
     if (d.href) { zeile.href = d.href; zeile.title = tx("Buchungen dieser Kategorie anzeigen"); }
     zeile.innerHTML = `<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:${farbe}"></i>${esc(d.label)}</span>` +
-      `<span style="font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(d.wert)} <span class="muted">${(d.wert / summe * 100).toFixed(0)} %</span></span>`;
+      `<span style="font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(d.wert)} ${ein
+        ? prz(pz(d.wert, summe, 0), tx("Anteil an allen Ausgaben")) + prz(pz(d.wert, ein, 0), tx("Anteil an den Einnahmen"))
+        : `<span class="muted">${(d.wert / summe * 100).toFixed(0)} %</span>`}</span>`;
     l.appendChild(zeile);
   });
+  if (ein) {   // Summe: alle Ausgaben im Verhältnis zu den Einnahmen
+    const z = document.createElement("div"); z.className = "dl dl-summe";
+    z.innerHTML = `<span>${esc(tx("Summe"))}</span><span style="font-variant-numeric:tabular-nums;white-space:nowrap">${fmt(summe)} ` +
+      prz("100 %", tx("Anteil an allen Ausgaben")) + prz(pz(summe, ein, 0), tx("Anteil an den Einnahmen")) + "</span>";
+    l.appendChild(z);
+  }
   wrap.appendChild(l); host.appendChild(wrap);
 }
 

@@ -374,3 +374,8 @@ NEW IN VERSION 1.13.0
 NEW IN VERSION 1.13.1
 - Cash no longer counts towards wealth: it is left out of total wealth, history, distribution, tiles and the outlook.
   The "Bargeld" (cash) page is unchanged.
+
+NEW IN VERSION 1.14.0
+- Spending by category (overview, analysis, monthly analysis): besides the share of all spending ("% spend.") the share
+  of the period's income ("% inc.") is shown. A total row shows how much of the income was spent overall. Hovering over
+  the ring shows both values.

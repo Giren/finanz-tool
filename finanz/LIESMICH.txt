@@ -369,3 +369,8 @@ NEU IN VERSION 1.13.0
 NEU IN VERSION 1.13.1
 - Bargeld zählt nicht mehr zum Vermögen: Es fehlt jetzt in Gesamtvermögen, Verlauf, Verteilung, Kacheln und im
   Ausblick. Die Seite "Bargeld" bleibt unverändert.
+
+NEU IN VERSION 1.14.0
+- Ausgaben nach Kategorie (Übersicht, Auswertung, Monatsauswertung): Neben dem Anteil an allen Ausgaben ("% Ausg.")
+  steht jetzt auch der Anteil an den Einnahmen des Zeitraums ("% Einn."). Eine Summenzeile zeigt, welcher Teil der
+  Einnahmen insgesamt ausgegeben wurde. Beim Darüberfahren über den Kreis stehen beide Werte im Hinweis.

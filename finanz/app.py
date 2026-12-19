@@ -78,7 +78,8 @@ UEBERSETZUNGEN = _uebersetzungen_laden()
 SPRACHEN = {"de": "Deutsch", **{code: d.get("_name", code) for code, d in UEBERSETZUNGEN.items()}}
 _PLATZHALTER = re.compile(r"\{(\w+)\}")
 # Texte, die charts.js und maske.js im Browser brauchen
-JS_TEXTE = ["Ausgaben", "Keine Daten vorhanden.", "Klick: Buchungen anzeigen", "Buchungen dieser Kategorie anzeigen", "keine Werte",
+JS_TEXTE = ["Ausgaben", "{a} der Ausgaben · {e} der Einnahmen", "% Ausg.", "% Einn.",
+            "Anteil an allen Ausgaben", "Anteil an den Einnahmen", "Keine Daten vorhanden.", "Klick: Buchungen anzeigen", "Buchungen dieser Kategorie anzeigen", "keine Werte",
             "Summe", "Noch keine Stände vorhanden.", "Woher", "Verfügbar", "Wohin", "← seitlich wischen →", "Diagramm", "Liste",
             "{p} von „{n}“", "Gesamt", "Werte zeigen", "Werte verbergen",
             "Darstellung: Auto", "Darstellung: Hell", "Darstellung: Dunkel", "Seiten", "Kategorien", "Buchungen",
@@ -1570,6 +1571,7 @@ def dashboard():
     daten = {
         "donut": [{"label": tr(k), "wert": round(v, 2), "farbe": kat_farbe(k),
                    "href": url_for("buchungen", kategorie=k, von=cur["start"], bis=cur["end"])} for k, v in donut],
+        "donut_einnahmen": round(d["einnahmen"], 2),
         "verlauf": {
             "labels": [p["kurz"] for p in verlauf],
             "einnahmen": [round(stats[p["start"]]["einnahmen"], 2) for p in verlauf],
@@ -1642,6 +1644,7 @@ def analyse_zeitraum():
     labels = [lang_datum(p["start"]) if lang else p["kurz"] for p in pers]
     daten = {
         "donut": [{"label": tr(k), "wert": round(v, 2), "farbe": kat_farbe(k), "href": url_for("buchungen", kategorie=k, von=von, bis=bis)} for k, v in donut],
+        "donut_einnahmen": round(summe["einnahmen"], 2),
         "verlauf": {"labels": labels,
                     "einnahmen": [round(stats[p["start"]]["einnahmen"], 2) for p in pers],
                     "ausgaben": [round(stats[p["start"]]["ausgaben"], 2) for p in pers],
@@ -1722,6 +1725,7 @@ def analyse_monat():
     sp = sparen_detail(von, cur["end"])
     donut = sorted([(k, v) for k, v in d["kat"].items() if v > 0], key=lambda x: -x[1])
     daten = {"donut": [{"label": tr(k), "wert": round(v, 2), "farbe": kat_farbe(k), "href": url_for("buchungen", kategorie=k, von=von, bis=cur["end"])} for k, v in donut],
+             "donut_einnahmen": round(d["einnahmen"], 2),
              "sankey": sankey_daten(d["einnahmen"], d["gehalt"], d["kat"], d["sparen"], sp["je_topf"], rest, von, cur["end"], d["umb"])}
     kats = sorted([(k, v) for k, v in d["kat"].items() if abs(v) > 0.004], key=lambda x: -x[1])
     anteil_basis = d["ausgaben"]

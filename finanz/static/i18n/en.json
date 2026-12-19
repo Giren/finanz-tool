@@ -1000,5 +1000,10 @@
   "In heutiger Kaufkraft": "In today's purchasing power",
   "(Beträge um die Inflation bereinigt)": "(amounts adjusted for inflation)",
   "heutige Kaufkraft": "today's money",
-  "Vereinfachte Rechnung: Das Girokonto bleibt gleich, die Sparrate geht anteilig ins Depot (Rendite) und aufs Tagesgeld (Zins), monatlich mit Zinseszins. Ohne Steuern und Kursschwankungen; die Inflation wird nur mit „In heutiger Kaufkraft“ berücksichtigt.": "Simplified calculation: the checking account stays the same, monthly savings go partly into securities (return) and partly into the savings account (interest), compounded monthly. Without taxes and price swings; inflation is only taken into account with “In today's purchasing power”."
+  "Vereinfachte Rechnung: Das Girokonto bleibt gleich, die Sparrate geht anteilig ins Depot (Rendite) und aufs Tagesgeld (Zins), monatlich mit Zinseszins. Ohne Steuern und Kursschwankungen; die Inflation wird nur mit „In heutiger Kaufkraft“ berücksichtigt.": "Simplified calculation: the checking account stays the same, monthly savings go partly into securities (return) and partly into the savings account (interest), compounded monthly. Without taxes and price swings; inflation is only taken into account with “In today's purchasing power”.",
+  "{a} der Ausgaben · {e} der Einnahmen": "{a} of spending · {e} of income",
+  "% Ausg.": "% spend.",
+  "% Einn.": "% inc.",
+  "Anteil an allen Ausgaben": "Share of all spending",
+  "Anteil an den Einnahmen": "Share of income"
 }
