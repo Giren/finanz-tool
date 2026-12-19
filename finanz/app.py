@@ -3544,7 +3544,7 @@ def notgroschen_ausgaben():
     return redirect(url_for("vermoegen"))
 
 
-VERM_REIHENFOLGE = {"giro": 0, "tagesgeld": 1, "depot": 2, "bargeld": 3, "darlehen": 4}
+VERM_REIHENFOLGE = {"giro": 0, "tagesgeld": 1, "depot": 2, "darlehen": 4}
 AUSBLICK_RENDITE, AUSBLICK_ZINS, AUSBLICK_INFLATION = 5.0, 2.0, 2.0   # Standard-Annahmen in % pro Jahr (Depot, Tagesgeld, Inflation)
 
 
@@ -3582,7 +3582,7 @@ def ausblick_werte(aktuell, sparen_perioden):
     rente = gespeichert.get("rente") if rente_gueltig(gespeichert.get("rente")) else None
     start = {"depot": 0.0, "spar": 0.0, "rest": 0.0}
     for a in aktuell:
-        topf = "depot" if a["typ"] == "depot" else "spar" if a["typ"] in ("tagesgeld", "bargeld") else "rest"
+        topf = "depot" if a["typ"] == "depot" else "spar" if a["typ"] == "tagesgeld" else "rest"
         start[topf] += a["saldo"] or 0
     return dict(auto, **eigen, auto=auto, eigen=bool(eigen), hat_depot=bool(depots), heute=date.today().isoformat(),
                 rente=rente, start={k: round(v, 2) for k, v in start.items()})
@@ -3654,7 +3654,8 @@ def vermoegen():
         except ValueError:
             flash(tr("Bitte einen gültigen Betrag eingeben (z. B. 12.345,67)."))
         return redirect(url_for("vermoegen"))
-    konten = sorted(db().execute(f"SELECT * FROM konten k WHERE {kein()} ORDER BY id").fetchall(),
+    # Bargeld zählt nicht zum Vermögen (eigene Seite „Bargeld“), sonst alle Konten außer denen vom Haus
+    konten = sorted(db().execute(f"SELECT * FROM konten k WHERE typ != 'bargeld' AND {kein()} ORDER BY id").fetchall(),
                     key=lambda k: (VERM_REIHENFOLGE.get(k["typ"], 9), k["id"]))
     taeglich_ab = (date.today() - timedelta(days=400)).isoformat()
     reihen, aktuell = [], []

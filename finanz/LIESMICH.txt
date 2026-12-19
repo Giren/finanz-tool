@@ -365,3 +365,7 @@ NEU IN VERSION 1.13.0
   zeigt den ganzen Text. Beträge brechen auch am Computer nicht mehr um.
 - Kaufkraft: Neues Feld "Inflation pro Jahr (%)" (Standard 2 %) und der Schalter "In heutiger Kaufkraft". Damit zeigt
   der Ausblick alle Beträge in heutigem Geld, was gerade bei 20 oder 30 Jahren einen großen Unterschied macht.
+
+NEU IN VERSION 1.13.1
+- Bargeld zählt nicht mehr zum Vermögen: Es fehlt jetzt in Gesamtvermögen, Verlauf, Verteilung, Kacheln und im
+  Ausblick. Die Seite "Bargeld" bleibt unverändert.

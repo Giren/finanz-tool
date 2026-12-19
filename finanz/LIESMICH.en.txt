@@ -370,3 +370,7 @@ NEW IN VERSION 1.13.0
   no longer wrap on a computer either.
 - Purchasing power: new field "Inflation per year (%)" (default 2 %) and the switch "In today's purchasing power". The
   outlook then shows all amounts in today's money, which matters a lot over 20 or 30 years.
+
+NEW IN VERSION 1.13.1
+- Cash no longer counts towards wealth: it is left out of total wealth, history, distribution, tiles and the outlook.
+  The "Bargeld" (cash) page is unchanged.

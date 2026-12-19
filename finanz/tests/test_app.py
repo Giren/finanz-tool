@@ -502,6 +502,16 @@ class Vermoegen(Basis):
         with A.app.test_request_context("/"):
             self.assertIsNone(A.ausblick_werte([], [])["rente"])
 
+    def test_bargeld_zaehlt_nicht_zum_vermoegen(self):
+        self.saldo("2026-12-01", 1000.0)
+        self.sql("INSERT INTO konten(name, typ, haus) VALUES ('Bargeld', 'bargeld', 0)")
+        bar = self.sql("SELECT id FROM konten WHERE typ='bargeld'")[0][0]
+        self.saldo("2026-12-01", 250.0, bar)
+        html = self.client.get("/vermoegen").get_data(as_text=True)
+        self.assertNotIn(f'id="konto-{bar}"', html)
+        self.assertNotIn("250,00", html)
+        self.assertIn('id="konto-1"', html)
+
     def test_ausblick_inflation(self):
         with A.app.test_request_context("/"):
             self.assertEqual(A.ausblick_werte([], [])["inflation"], A.AUSBLICK_INFLATION)
