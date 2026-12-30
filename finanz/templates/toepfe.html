@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Spartöpfe") }}</h1>
+{% endblock %}
+{% block content %}
 
 <div class="row">
   <div class="card kpi"><div class="l">{{ _("In Töpfen") }}</div><div class="v">{{ summe|eur }}</div></div>

@@ -15,26 +15,12 @@
   <div><button>{{ _("Speichern") }}</button></div>
 </form>
 {% endmacro %}
-{% block content %}
-{% if modus == 'keine_personen' %}
-<h1>{{ _("Ausgleich") }}</h1>
-<div class="card"><p style="margin:0">{{ _('Der Ausgleich braucht zwei Personen mit eigener Anmeldung. Lege sie unter <a href="{url}">Personen</a> an und ordne jeder Person ihr Girokonto zu.', url=url_for('personen')) }}</p></div>
-
-{% elif modus == 'einrichten' %}
-<h1>{{ _("Ausgleich einrichten") }}</h1>
-<div class="card" style="margin-bottom:16px">
-  <p style="margin-top:0">{{ _("Hier teilt ihr gemeinsame Ausgaben monatlich nach einem Faktor auf. Am Ende steht, wer wem wie viel überweist. Wähle die beiden Personen und den Anteil von Person A.") }}</p>
-  <p class="muted" style="font-size:13px">{{ _("Hinweis: Beide sehen im Ausgleich die Buchungen der gemeinsamen Kategorien des jeweils anderen. Alles andere bleibt weiterhin getrennt.") }}</p>
-  {% if personen|length < 2 %}<p>{{ _('Es gibt erst {n} Person – lege unter <a href="{url}">Personen</a> eine zweite an.', n=personen|length, url=url_for('personen')) }}</p>{% else %}{{ einstellungen(none, personen, kats_alle, kats_an, faktor, '') }}{% endif %}
-</div>
-
-{% elif modus == 'fremd' %}
-<h1>{{ _("Ausgleich") }}</h1>
-<div class="card"><p style="margin:0">{{ _('Der Ausgleich gehört {a} und {b}. Die Einstellungen kannst du als Administrator ändern, die Abrechnung sehen nur die beiden.', a=conf.a.name, b=conf.b.name) }}</p></div>
-
+{% block kopf %}
+{% if modus in ('keine_personen', 'fremd') %}<h1>{{ _("Ausgleich") }}</h1>
+{% elif modus == 'einrichten' %}<h1>{{ _("Ausgleich einrichten") }}</h1>
 {% else %}
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-  <h1 style="margin:0">{{ _("Ausgleich") }} <span class="muted" style="font-weight:400">{{ label }}</span>
+<div class="kopf-titel">
+  <h1>{{ _("Ausgleich") }} <span class="muted" style="font-weight:400">{{ label }}</span>
     {% if bezahlt %}<span class="badge ok">{{ _("bezahlt") }}</span>{% elif laeuft %}<span class="badge">{{ _("läuft noch") }}</span>{% else %}<span class="badge">{{ _("offen") }}</span>{% endif %}</h1>
   <form method="get" style="display:flex;gap:8px;align-items:center">
     {% if vor %}<a class="btn" href="{{ url_for('ausgleich', m=vor) }}" title="{{ _("Vormonat") }}">←</a>{% endif %}
@@ -42,6 +28,23 @@
     {% if nach %}<a class="btn" href="{{ url_for('ausgleich', m=nach) }}" title="{{ _("Folgemonat") }}">→</a>{% endif %}
   </form>
 </div>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if modus == 'keine_personen' %}
+<div class="card"><p style="margin:0">{{ _('Der Ausgleich braucht zwei Personen mit eigener Anmeldung. Lege sie unter <a href="{url}">Personen</a> an und ordne jeder Person ihr Girokonto zu.', url=url_for('personen')) }}</p></div>
+
+{% elif modus == 'einrichten' %}
+<div class="card" style="margin-bottom:16px">
+  <p style="margin-top:0">{{ _("Hier teilt ihr gemeinsame Ausgaben monatlich nach einem Faktor auf. Am Ende steht, wer wem wie viel überweist. Wähle die beiden Personen und den Anteil von Person A.") }}</p>
+  <p class="muted" style="font-size:13px">{{ _("Hinweis: Beide sehen im Ausgleich die Buchungen der gemeinsamen Kategorien des jeweils anderen. Alles andere bleibt weiterhin getrennt.") }}</p>
+  {% if personen|length < 2 %}<p>{{ _('Es gibt erst {n} Person – lege unter <a href="{url}">Personen</a> eine zweite an.', n=personen|length, url=url_for('personen')) }}</p>{% else %}{{ einstellungen(none, personen, kats_alle, kats_an, faktor, '') }}{% endif %}
+</div>
+
+{% elif modus == 'fremd' %}
+<div class="card"><p style="margin:0">{{ _('Der Ausgleich gehört {a} und {b}. Die Einstellungen kannst du als Administrator ändern, die Abrechnung sehen nur die beiden.', a=conf.a.name, b=conf.b.name) }}</p></div>
+
+{% else %}
 
 <div class="card" style="margin-bottom:16px">
   {% if erg.betrag < 0.005 %}

@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Bankprofile") }}</h1>
+{% endblock %}
+{% block content %}
 <p class="muted">{{ _("Mit einem Bankprofil importierst du Umsatzlisten weiterer Banken: Einmal die Spalten zuordnen, danach erkennt die App die Datei beim normalen Import von selbst. DKB, Volksbank und Sparkasse brauchen kein Profil.") }}</p>
 
 {% if entwurf %}

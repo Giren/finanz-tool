@@ -18,8 +18,10 @@
   <button>{{ _('Speichern') if d else _('Darlehen anlegen') }}</button>
 </form>
 {% endmacro %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Haus") }}</h1>
+{% endblock %}
+{% block content %}
 
 {% if konten %}
 <div class="row">
@@ -53,7 +55,7 @@
 <div class="card" style="margin-bottom:16px">
   <h2>{{ _("Letzte Buchungen") }}</h2>
   <table class="buch">
-    <tr class="kopf"><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("Konto") }}</th><th class="r">{{ _("Betrag") }}</th></tr>
+    <tr class="kopfz"><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("Konto") }}</th><th class="r">{{ _("Betrag") }}</th></tr>
     {% for b in letzte %}<tr><td>{{ lang_datum(b.datum) }}</td><td>{{ b.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ b.zweck }}</span></td><td class="muted">{{ b.konto|konto }}</td><td class="r {{ 'pos' if b.betrag>0 }}">{{ b.betrag|eur }}</td></tr>
     {% else %}<tr><td colspan="4" class="muted">{{ _('Noch keine Buchungen – importiere die Umsatzliste unter <a href="{url}">Import</a>.', url=url_for('import_seite')) }}</td></tr>{% endfor %}
   </table>

@@ -379,3 +379,19 @@ NEW IN VERSION 1.14.0
 - Spending by category (overview, analysis, monthly analysis): besides the share of all spending ("% spend.") the share
   of the period's income ("% inc.") is shown. A total row shows how much of the income was spent overall. Hovering over
   the ring shows both values.
+
+NEW IN VERSION 1.15.0
+- New interface: teal header, flat areas instead of cards, its own font (bundled with the app, works offline).
+  Orange always means "estimated". Light and dark can be switched as before.
+- Navigation: Overview, Transactions, Analysis and Assets are at the top (on phones at the bottom, with Analysis under
+  "More"). Everything else, including search, "Hide values", appearance and language, is under "More".
+- Overview: account balance with forecast, totals of the period and the latest transactions. Notices (no category,
+  settlement, going negative, gaps, "Please check") appear as one line each, only when needed. "How is this calculated?"
+  shows the scheduled payments, monthly balance and daily spending behind the forecast.
+- Analysis: new "Period" view for a single payday period. It holds the money flow, category details, savings details and
+  focus categories that used to be on the overview.
+- Transactions: the list only shows date, payee, category and amount. Click a transaction to see its purpose, account and
+  category, to split it or to create a rule. Use "Select" to mark several transactions.
+- Assets: click an account to open its history, portfolio positions and emergency fund. The outlook assumptions are behind
+  "Change assumptions"; percentages in the account list replace the "Distribution" chart.
+- Fixed: quick search (Ctrl K / ⌘K) did not work on the tax page.

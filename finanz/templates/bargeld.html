@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Bargeld") }}</h1>
+{% endblock %}
+{% block content %}
 <p class="muted">{{ _("Hier führst du Bargeld von Hand: <b>Zubuchen</b>, wenn du Geld abgehoben hast, <b>Abbuchen</b>, wenn du bar bezahlt hast. Bei einer Zubuchung kannst du die Zahlung vom Girokonto zuweisen – sie zählt dann als Umbuchung und nicht doppelt als Ausgabe.") }}</p>
 
 <div class="row">

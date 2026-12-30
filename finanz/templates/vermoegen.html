@@ -19,35 +19,32 @@
   </form>
 </div>
 {% endmacro %}
+{% block kopf %}
+<section class="hero">
+  <div class="hero-links">
+    <h1 class="hero-l">{{ _("Vermögen") }}</h1>
+    <div class="hero-zahl">{{ summe|eur }}</div>
+    {% if delta_jahr is not none %}<div class="hero-neben">{{ _('{b} in 12 Monaten', b=('+' if delta_jahr > 0.005 else '') ~ (delta_jahr|eur)) }}</div>{% endif %}
+    {% if delta_monat is not none %}<div class="hero-l">{{ _('{b} in 30 Tagen', b=('+' if delta_monat > 0.005 else '') ~ (delta_monat|eur)) }}</div>{% endif %}
+  </div>
+  <div class="hero-chart"><div id="v_gesamt"></div><div class="hero-seg">{{ zeitraum('v_gesamt') }}</div></div>
+</section>
+{% endblock %}
 {% block content %}
 {% set TYPNAME = {'giro': _("Girokonto"), 'tagesgeld': _("Tagesgeld"), 'depot': _("Depot"), 'bargeld': _("Bargeld"), 'darlehen': _("Darlehen")} %}
-<h1>{{ _("Vermögensstatus") }}</h1>
-
-{# --- Übersicht --- #}
-<div class="row">
-  <div class="card kpi"><div class="l">{{ _("Gesamtvermögen") }}</div><div class="v">{{ summe|eur }}</div>
-    {% if delta_monat is not none %}<div class="muted" style="font-size:13px">{{ _("30 Tage") }}: <span class="{{ 'pos' if delta_monat >= 0 else 'neg' }}">{{ ('+' if delta_monat > 0.005 else '') ~ (delta_monat|eur) }}</span></div>{% endif %}
-    {% if delta_jahr is not none %}<div class="muted" style="font-size:13px">{{ _("12 Monate") }}: <span class="{{ 'pos' if delta_jahr >= 0 else 'neg' }}">{{ ('+' if delta_jahr > 0.005 else '') ~ (delta_jahr|eur) }}</span></div>{% endif %}
-  </div>
-  {% for a in aktuell %}
-  <a class="card kpi cardlink" href="#konto-{{ a.id }}"><div class="l">{{ a.name|konto }}</div>
-    <div class="v">{{ a.saldo|eur if a.saldo is not none else '–' }}</div>
-    <div class="muted" style="font-size:13px">{{ stand(a) }}</div></a>
+<div class="zwei">
+<section>
+  <div class="abschnitt-kopf"><h2>{{ _("Konten") }}</h2></div>
+  {% for a in aktuell %}<button type="button" class="zeile" data-konto="konto-{{ a.id }}" aria-haspopup="dialog"><span class="z-name z-zwei">{{ a.name|konto }}<span class="muted">{{ stand(a) }}{% if summe > 0 and a.saldo and a.saldo > 0 %} · {{ '%.0f'|format(a.saldo / summe * 100) }} %{% endif %}{% if a.id == notg_konto and reichweite is not none %} · {{ _('reicht {m} Monate', m=('%.1f'|format(reichweite)).replace('.', ',')) }}{% endif %}</span></span><b>{{ a.saldo|eur if a.saldo is not none else '–' }}</b></button>
   {% endfor %}
-</div>
-<div class="row">
-  <div class="card" style="flex:2;min-width:320px">
-    <div class="kartenkopf"><h2>{{ _("Gesamtvermögen im Verlauf") }}</h2>{{ zeitraum('v_gesamt') }}</div>
-    <div class="zr-delta" id="v_gesamt_delta"></div><div id="v_gesamt"></div></div>
-  <div class="card"><h2>{{ _("Verteilung") }}</h2><div id="v_verteilung"></div></div>
-</div>
-
-{# --- Ausblick --- #}
-<section class="vabschnitt" id="ausblick">
-  <div class="vabschnitt-kopf"><h2>{{ _("Ausblick") }}</h2></div>
-  <div class="card">
-    <div class="kartenkopf"><h2>{{ _("Wohin entwickelt sich dein Vermögen?") }}</h2>
-      <span class="seg" id="ab_seg">{% for j, t, l in [('1', _("1 J."), _("1 Jahr")), ('5', _("5 J."), _("5 Jahre")), ('10', _("10 J."), _("10 Jahre")), ('20', _("20 J."), _("20 Jahre")), ('30', _("30 J."), _("30 Jahre")), ('rente', _("Rente"), _("Bis zum Rentenbeginn"))] %}<a href="#" role="button" data-j="{{ j }}" title="{{ l }}">{{ t }}</a>{% endfor %}</span></div>
+</section>
+<section id="ausblick">
+  <div class="abschnitt-kopf"><h2>{{ _("Ausblick") }}</h2><span class="seg" id="ab_seg">{% for j, t, l in [('1', _("1 J."), _("1 Jahr")), ('5', _("5 J."), _("5 Jahre")), ('10', _("10 J."), _("10 Jahre")), ('20', _("20 J."), _("20 Jahre")), ('30', _("30 J."), _("30 Jahre")), ('rente', _("Rente"), _("Bis zum Rentenbeginn"))] %}<a href="#" role="button" data-j="{{ j }}" title="{{ l }}">{{ t }}</a>{% endfor %}</span></div>
+  <div class="ab-ende" id="ab_ende">–</div>
+  <div class="muted" id="ab_datum"></div>
+  <p class="ab-satz"><span id="ab_ein"></span> {{ _("eingezahlt") }}, <span id="ab_ertrag"></span> {{ _("Rendite und Zinsen") }}<span id="ab_depot_kpi"><br>{{ _("Depot am Ende") }}: <b id="ab_depot"></b> <span class="muted" id="ab_depot_info"></span></span></p>
+  <div id="v_ausblick"></div>
+  <details class="annahmen" id="ab_annahmen"><summary>{{ _("Annahmen ändern") }}</summary>
     <form method="post" action="{{ url_for('ausblick_speichern') }}" id="ab_form">
       <div class="ausblick-eingaben">
         <label>{{ _("Sparrate pro Monat (€)") }}<input name="sparrate" inputmode="decimal" value="{{ ('%.2f'|format(ausblick.sparrate)).replace('.', ',') }}"></label>
@@ -59,29 +56,21 @@
       </div>
       <label class="chk ab-kaufkraft"><input type="checkbox" id="ab_kaufkraft"> <span>{{ _("In heutiger Kaufkraft") }} <span class="muted">{{ _("(Beträge um die Inflation bereinigt)") }}</span></span></label>
       {% for k in ['sparrate', 'anteil', 'rendite', 'zins', 'inflation'] %}<input type="hidden" name="auto_{{ k }}" value="{{ ausblick.auto[k] }}">{% endfor %}
-      <div class="row ausblick-kpis">
-        <div class="kpi"><div class="l">{{ _("Erwarteter Stand") }} <span id="ab_datum"></span></div><div class="v" id="ab_ende">–</div></div>
-        <div class="kpi" id="ab_depot_kpi"><div class="l">{{ _("Depot am Ende") }}</div><div class="v" id="ab_depot">–</div>
-          <div class="muted" style="font-size:12.5px" id="ab_depot_info"></div></div>
-        <div class="kpi"><div class="l">{{ _("davon neu eingezahlt") }}</div><div class="v" id="ab_ein">–</div></div>
-        <div class="kpi"><div class="l">{{ _("davon Rendite und Zinsen") }}</div><div class="v" id="ab_ertrag">–</div></div>
-      </div>
-      <div id="v_ausblick"></div>
       <p class="muted" style="font-size:13px;margin:8px 0">{{ _('Vereinfachte Rechnung: Das Girokonto bleibt gleich, die Sparrate geht anteilig ins Depot (Rendite) und aufs Tagesgeld (Zins), monatlich mit Zinseszins. Ohne Steuern und Kursschwankungen; die Inflation wird nur mit „In heutiger Kaufkraft“ berücksichtigt.') }}
         {{ _('Automatisch ermittelt: {s} pro Monat (Median von „Sparen“ der letzten vollständigen Perioden bzw. was zuletzt ins Depot geflossen ist), davon {p} % ins Depot.', s=ausblick.auto.sparrate|eur, p='%.0f'|format(ausblick.auto.anteil)) }}</p>
       <div class="filter" style="margin:0"><button class="sec">{{ _("Annahmen speichern") }}</button>
         {% if ausblick.eigen %}<button class="sec" name="zurueck" value="1">{{ _("Zurück zur Berechnung") }}</button>{% endif %}</div>
     </form>
-  </div>
+  </details>
 </section>
+</div>
 
-{# --- Ein Abschnitt pro Konto --- #}
+{# --- Details je Konto: öffnen sich beim Klick auf die Kontozeile --- #}
 {% for a in aktuell %}
-<section class="vabschnitt" id="konto-{{ a.id }}">
-  <div class="vabschnitt-kopf">
-    <h2>{{ a.name|konto }}</h2>{% if (a.name|konto) != TYPNAME.get(a.typ) %}<span class="muted">{{ TYPNAME.get(a.typ, a.typ) }}</span>{% endif %}
-    <span class="v">{{ a.saldo|eur if a.saldo is not none else '–' }}</span><span class="muted" style="font-size:13px">{{ stand(a) }}</span>
-  </div>
+<dialog class="panel breit" id="konto-{{ a.id }}" aria-labelledby="kt{{ a.id }}">
+  <div class="panel-kopf"><div><h2 id="kt{{ a.id }}">{{ a.name|konto }}</h2><span class="muted klein">{% if (a.name|konto) != TYPNAME.get(a.typ) %}{{ TYPNAME.get(a.typ, a.typ) }} · {% endif %}{{ stand(a) }}</span></div>
+    <b class="panel-wert">{{ a.saldo|eur if a.saldo is not none else '–' }}</b><button type="button" class="sec panel-zu" aria-label="{{ _("Schließen") }}">✕</button></div>
+  <div class="panel-inhalt">
   {% if a.saldo is none and a.typ != 'depot' %}<form method="post" class="filter"><input type="hidden" name="konto" value="{{ a.id }}"><input type="hidden" name="datum" value="{{ heute }}"><input name="saldo" placeholder="{{ _("Stand heute, z. B. 1.234,56") }}" required style="min-width:150px"><button class="sec">{{ _("Speichern") }}</button></form>{% endif %}
   <div class="row">
     <div class="card" style="flex:2;min-width:320px">
@@ -110,7 +99,8 @@
     </div>
   </div>
   {% endif %}
-</section>
+  </div>
+</dialog>
 {% endfor %}
 {% if notg_konto is none and reichweite is not none %}<div class="row">{{ notgroschen() }}</div>{% endif %}
 
@@ -130,15 +120,26 @@
 const V = {{ daten|tojson }};
 const byId = id => document.getElementById(id);
 const serie = (name, punkte, farbe, extra) => Object.assign({name, punkte: punkte || [], farbe}, extra || {});
-const zr = (id, serien) => zeitraumChart(byId(id), serien, {seg: byId(id + "_seg"), delta: byId(id + "_delta"), key: id});
-zr("v_gesamt", [serie({{ _("Gesamt")|tojson }}, V.gesamt, "var(--c1)")]);
-donut(byId("v_verteilung"), V.verteilung, {{ _("Vermögen")|tojson }});
-const FARBE = {giro: "var(--c2)", tagesgeld: "var(--c3)", depot: "var(--c1)", bargeld: "var(--c4)", darlehen: "var(--c8)"};
+const zr = (id, serien, extra) => zeitraumChart(byId(id), serien, Object.assign({seg: byId(id + "_seg"), delta: byId(id + "_delta"), key: id}, extra || {}));
+zr("v_gesamt", [serie({{ _("Gesamt")|tojson }}, V.gesamt, "#fff", {ohnePunkte: true})], {hoehe: 190, schlicht: true});
 {% for a in aktuell %}
-zr("v_k{{ a.id }}", [serie({{ (_("Wert") if a.typ == 'depot' else a.name|konto)|tojson }}, V.konten[{{ a.id }}].punkte, FARBE[{{ a.typ|tojson }}] || "var(--c5)")
+zr("v_k{{ a.id }}", [serie({{ (_("Wert") if a.typ == 'depot' else a.name|konto)|tojson }}, V.konten[{{ a.id }}].punkte, "var(--c1)")
   {%- if a.typ == 'depot' %}, serie({{ _("Eingesetzt")|tojson }}, V.konten[{{ a.id }}].einstand, "var(--c7)"){% endif %}]);
 {% if a.typ == 'depot' and a.assets %}donut(byId("v_assets{{ a.id }}"), V.konten[{{ a.id }}].assets, {{ _("Depot")|tojson }});{% endif %}
 {% endfor %}
+
+// Kontozeile antippen: Panel mit Verlauf und Details; #konto-3 in der Adresse öffnet es direkt
+function kontoAuf(id) {
+  const p = byId(id); if (!p || p.open) return;
+  if (typeof p.showModal === "function") p.showModal(); else p.setAttribute("open", "");
+  neuZeichnen();
+}
+document.querySelectorAll("button[data-konto]").forEach(k => k.addEventListener("click", () => kontoAuf(k.dataset.konto)));
+document.querySelectorAll("dialog.panel").forEach(p => {
+  p.querySelector(".panel-zu").addEventListener("click", () => p.close());
+  p.addEventListener("click", e => { if (e.target === p) p.close(); });
+});
+if (/^#konto-\d+$/.test(location.hash)) kontoAuf(location.hash.slice(1));
 
 // Ausblick: rechnet live beim Tippen, gespeichert wird erst mit „Annahmen speichern“
 const zahlDe = s => {
@@ -170,29 +171,29 @@ function ausblick() {
   document.querySelectorAll("#ab_seg a").forEach(x => x.classList.toggle("on", x.dataset.j === wahl));
   const ende = p.gesamt[p.gesamt.length - 1].datum, sprache = document.documentElement.lang === "de" ? "de-DE" : "en-GB";
   byId("ab_ende").textContent = fmt(p.ende);
-  byId("ab_datum").textContent = "· " + new Date(ende).toLocaleDateString(sprache, {month: "short", year: "numeric"}) + (real ? " · " + {{ _("heutige Kaufkraft")|tojson }} : "");
+  byId("ab_datum").textContent = {{ _("geschätzt")|tojson }} + " · " + new Date(ende).toLocaleDateString(sprache, {month: "short", year: "numeric"}) + (real ? " · " + {{ _("heutige Kaufkraft")|tojson }} : "");
   byId("ab_ein").textContent = fmt(p.eingezahlt);
-  byId("ab_ertrag").textContent = (p.ertrag >= 0 ? "+" : "−") + fmt(Math.abs(p.ertrag));
-  byId("ab_ertrag").className = "v " + (p.ertrag >= 0 ? "pos" : "neg");
+  byId("ab_ertrag").textContent = (p.ertrag >= 0 ? "" : "−") + fmt(Math.abs(p.ertrag));
   const mitDepot = a.start.depot > 0 || a.anteil > 0;
   byId("ab_depot_kpi").hidden = !mitDepot;
   byId("ab_depot").textContent = fmt(p.depot);
-  byId("ab_depot_info").textContent = txf({{ _("heute {h} · eingezahlt {e} · Rendite {r}")|tojson }},
+  byId("ab_depot_info").textContent = txf({{ _("(heute {h}, eingezahlt {e}, Rendite {r})")|tojson }},
     {h: fmt(a.start.depot), e: fmt(p.depotEingezahlt), r: (p.depotErtrag >= 0 ? "+" : "−") + fmt(Math.abs(p.depotErtrag))});
   const ab = new Date(Date.parse(a.heute) - Math.min(monate, 120) / 12 * 365.25 * 864e5).toISOString().slice(0, 10);
   const serien = [
     serie({{ _("Bisher")|tojson }}, V.gesamt.filter(x => x.datum >= ab), "var(--c1)"),
-    serie({{ _("Prognose")|tojson }}, p.gesamt, "var(--c1)", {gestrichelt: true, ohnePunkte: true}),
+    serie({{ _("Prognose")|tojson }}, p.gesamt, "var(--orange-t)", {ohnePunkte: true}),
   ];
-  if (mitDepot) serien.push(serie({{ _("Depot")|tojson }}, p.depotReihe, "var(--c3)", {gestrichelt: true, ohnePunkte: true}));
-  serien.push(serie({{ _("Nur Einzahlungen")|tojson }}, p.ohne, "var(--c7)", {gestrichelt: true, ohnePunkte: true}));
-  linien(byId("v_ausblick"), serien, 280, {markierung: {datum: a.heute, text: {{ _("heute")|tojson }}}});
+  const alles = byId("ab_annahmen").open;   // zugeklappt: nur Verlauf und Prognose
+  if (alles && mitDepot) serien.push(serie({{ _("Depot")|tojson }}, p.depotReihe, "var(--c3)", {gestrichelt: true, ohnePunkte: true}));
+  if (alles) serien.push(serie({{ _("Nur Einzahlungen")|tojson }}, p.ohne, "var(--c7)", {gestrichelt: true, ohnePunkte: true}));
+  linien(byId("v_ausblick"), serien, alles ? 260 : 170, {schlicht: !alles, markierung: {datum: a.heute, text: {{ _("heute")|tojson }}}});
 }
 document.querySelectorAll("#ab_seg a").forEach(x => x.addEventListener("click", e => {
   e.preventDefault(); abWahl = x.dataset.j;
   try { localStorage.setItem("ausblick_jahre", abWahl); } catch (e2) { /* egal */ }
   if (abWahl === "rente" && !monateBis(V.ausblick.heute, renteWert())) {
-    byId("ab_rente").focus();
+    byId("ab_annahmen").open = true; byId("ab_rente").focus();
     byId("ab_rente_info").textContent = {{ _("Bitte zuerst den Rentenbeginn eintragen.")|tojson }};
     return;
   }
@@ -203,6 +204,7 @@ byId("ab_kaufkraft").addEventListener("change", () => {
   try { localStorage.setItem("ausblick_kaufkraft", byId("ab_kaufkraft").checked ? "1" : "0"); } catch (e) { /* egal */ }
 });
 byId("ab_form").addEventListener("input", ausblick);
+byId("ab_annahmen").addEventListener("toggle", ausblick);
 ausblick();
 </script>
 {% endblock %}

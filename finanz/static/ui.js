@@ -4,7 +4,7 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
   // --- Darstellung: automatisch (System) → hell → dunkel ------------------------------------
-  const THEMA = "farbmodus", FARBE = {light: "#f5f6f8", dark: "#0f1218"};
+  const THEMA = "farbmodus", FARBE = {light: "#0b4a50", dark: "#0a363b"};
   const LABEL = {"": "Darstellung: Auto", light: "Darstellung: Hell", dark: "Darstellung: Dunkel"};
   function themaSetzen(t) {
     const root = document.documentElement;
@@ -34,10 +34,10 @@
   });
 
   // --- Schnellsuche -----------------------------------------------------------------------------
-  const dlg = $("#suche");
+  const dlg = $("dialog#suche");   // die Steuer-Seite hat ein eigenes Element mit id="suche"
   if (!dlg) return;
   const feld = $("#sucheFeld", dlg), liste = $("#sucheListe", dlg);
-  const seiten = [...document.querySelectorAll(".leiste .leiste-gruppe a[href]")].map(a => ({name: a.textContent.trim(), href: a.getAttribute("href")}));
+  const seiten = [...document.querySelectorAll(".kopf-nav a[href], .leiste .leiste-gruppe a[href]:not(.nur-handy)")].map(a => ({name: a.textContent.trim(), href: a.getAttribute("href")}));
   let treffer = [], aktiv = 0, anfrage = 0, timer;
 
   function oeffnen() {

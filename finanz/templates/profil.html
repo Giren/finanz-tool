@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Mein Profil") }} <span class="muted" style="font-weight:400">{{ person['name'] }}</span></h1>
+{% endblock %}
+{% block content %}
 <div class="row">
   <div class="card" style="max-width:460px">
     <h2>{{ _("Passwort ändern") }}</h2>

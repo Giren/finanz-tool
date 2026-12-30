@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Fixkosten &amp; Abos") }}</h1>
+{% endblock %}
+{% block content %}
 {% if not aktiv_ and not beendet %}
 <div class="card"><p>{{ _("Noch keine wiederkehrenden Zahlungen erkannt. Dafür braucht die App mindestens drei Monate Buchungen (jährliche Zahlungen: zwei Jahre).") }}</p></div>
 {% else %}
@@ -21,7 +23,7 @@
 <div class="card" style="margin-bottom:16px">
   <h2>{{ _("Laufende Zahlungen") }}</h2>
   <table class="fix">
-    <tr class="kopf"><th>{{ _("Zahlung") }}</th><th>{{ _("Rhythmus") }}</th><th class="r">{{ _("Betrag") }}</th><th class="r">{{ _("pro Monat") }}</th><th>{{ _("Nächste") }}</th><th></th></tr>
+    <tr class="kopfz"><th>{{ _("Zahlung") }}</th><th>{{ _("Rhythmus") }}</th><th class="r">{{ _("Betrag") }}</th><th class="r">{{ _("pro Monat") }}</th><th>{{ _("Nächste") }}</th><th></th></tr>
     {% for f in aktiv_ %}<tr>
       <td><a href="{{ url_for('buchungen', q=f.suche) }}">{{ f.name }}</a><br><span class="muted" style="font-size:13px">{{ f.kat|kat }}{% if f.zweck %} · {{ f.zweck }}{% endif %}</span></td>
       <td>{{ tr(f.rhythmus) }}<br><span class="muted" style="font-size:12px">{{ f.anzahl }}{{ _("× gebucht") }}</span></td>

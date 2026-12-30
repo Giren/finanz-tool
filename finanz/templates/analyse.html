@@ -1,11 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
-{% if leer %}
-  <h1>{{ _("Auswertung") }}</h1>
-  <div class="card"><p>{{ _('Noch keine Buchungen. Lade unter <a href="{url}">Import</a> deinen ersten DKB-Export (CSV) hoch.', url=url_for('import_seite')) }}</p></div>
-{% else %}
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
-  <h1 style="margin:0">{{ _("Auswertung") }} <span class="muted" style="font-weight:400">{{ _('gesamter Zeitraum') if z == 'gesamt' else z }}</span></h1>
+{% block kopf %}
+{% if leer %}<h1>{{ _("Auswertung") }}</h1>{% else %}
+<div class="kopf-titel">
+  <h1>{{ _("Auswertung") }} <span class="muted" style="font-weight:400">{{ _('gesamter Zeitraum') if z == 'gesamt' else z }}</span></h1>
   <form method="get" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <input type="hidden" name="modus" value="{{ modus }}">
     {% include "_zeit.html" %}
@@ -18,7 +15,13 @@
     </select>{% else %}<input type="hidden" name="z" value="gesamt">{% endif %}
   </form>
 </div>
-<p class="muted" style="margin:0 0 14px">{{ lang_datum(von) }} – {{ lang_datum(bis) }} · {{ anzahl }} {{ _('Gehaltsperiode') if modus=='gehalt' and anzahl==1 else _('Gehaltsperioden') if modus=='gehalt' else _('Monat') if anzahl==1 else _('Monate') }}{% if modus=='gehalt' and z!='gesamt' %} ({{ _('Perioden, die in {z} beginnen', z=z) }}){% endif %}</p>
+<p class="muted" style="margin:-14px 0 0">{{ lang_datum(von) }} – {{ lang_datum(bis) }} · {{ anzahl }} {{ _('Gehaltsperiode') if modus=='gehalt' and anzahl==1 else _('Gehaltsperioden') if modus=='gehalt' else _('Monat') if anzahl==1 else _('Monate') }}{% if modus=='gehalt' and z!='gesamt' %} ({{ _('Perioden, die in {z} beginnen', z=z) }}){% endif %}</p>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if leer %}
+  <div class="card"><p>{{ _('Noch keine Buchungen. Lade unter <a href="{url}">Import</a> deinen ersten DKB-Export (CSV) hoch.', url=url_for('import_seite')) }}</p></div>
+{% else %}
 
 {% if hinweis_kein_gehalt %}<div class="warn">{{ _('Es gibt noch keine Buchung mit der Kategorie „Gehalt“, deshalb zeige ich Kalendermonate. Ordne deinen Gehaltseingang unter <a href="{url}">Buchungen</a> der Kategorie „Gehalt“ zu.', url=url_for('buchungen')) }}</div>{% endif %}
 

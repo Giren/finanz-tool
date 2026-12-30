@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finanzen lokal</title>
-<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1218" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b4a50" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a363b" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Finanzen">
@@ -13,6 +13,7 @@
 <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
+<link rel="preload" href="{{ url_for('static', filename='figtree.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
 <script>const TEXTE={{ js_texte|tojson }};function tx(s){return TEXTE[s]||s}function txf(s,o){return String(s).replace(/\{(\w+)\}/g,function(m,k){return k in o?o[k]:m})}</script>
 <script>try{var t=localStorage.getItem("farbmodus");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
@@ -21,51 +22,55 @@
 <body class="{{ 'mit-leiste' if person or not personen_modus }}">
 {% from "_icons.html" import ic %}
 {% set mit_leiste = person or not personen_modus %}
-{% if mit_leiste %}
-{% macro nl(endpunkt, schluessel, icon, text, extra='') -%}
-<a href="{{ url_for(endpunkt) }}" class="{{ 'on' if aktiv==schluessel }} {{ extra }}"{% if aktiv==schluessel %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ text }}</span></a>
+{% macro nl(endpunkt, schluessel, text, extra='') -%}
+<a href="{{ url_for(endpunkt) }}" class="{{ 'on' if aktiv==schluessel }} {{ extra }}"{% if aktiv==schluessel %} aria-current="page"{% endif %}>{{ text }}</a>
 {%- endmacro %}
-<aside class="leiste" id="leiste" aria-label="{{ _("Navigation") }}">
-  <a class="marke" href="{{ url_for('dashboard') }}"><i aria-hidden="true">€</i><span>Finanzen lokal</span></a>
-  <button type="button" class="suchknopf" data-suche aria-haspopup="dialog">{{ ic("search", 16) }}<span>{{ _("Suchen") }}</span><kbd class="kbd-mod">⌘K</kbd></button>
-  <div class="leiste-gruppe">
-    {{ nl('dashboard', 'dash', 'home', _("Übersicht")) }}
-    {{ nl('analyse', 'analyse', 'chart', _("Auswertung")) }}
-    {{ nl('buchungen', 'buch', 'list', _("Buchungen")) }}
-    {{ nl('fixkosten', 'fix', 'repeat', _("Fixkosten")) }}
-    {% if ausgleich_nav %}{{ nl('ausgleich', 'ausgleich', 'users', _("Ausgleich")) }}{% endif %}
-  </div>
-  <div class="leiste-gruppe">
-    <div class="leiste-titel">{{ _("Vermögen") }}</div>
-    {{ nl('vermoegen', 'verm', 'trend', _("Vermögen")) }}
-    {{ nl('toepfe_seite', 'toepfe', 'jar', _("Spartöpfe")) }}
-    {{ nl('bargeld', 'bargeld', 'cash', _("Bargeld")) }}
-    {% if haus_nav %}{{ nl('haus', 'haus', 'house', _("Haus")) }}{% endif %}
-  </div>
-  <div class="leiste-gruppe">
-    <div class="leiste-titel">{{ _("Verwalten") }}</div>
-    {{ nl('steuer', 'steuer', 'doc', _("Steuer")) }}
-    {{ nl('regeln_seite', 'regeln', 'rule', _("Regeln")) }}
-    {{ nl('import_seite', 'import', 'upload', _("Import")) }}
-    {% if ist_admin %}{{ nl('personen', 'personen', 'people', _("Personen")) }}{% endif %}
-  </div>
-  <div class="leiste-fuss">
-    <button type="button" id="maskBtn" class="leiste-knopf" title="{{ _("Alle Beträge unscharf darstellen (z. B. zum Vorzeigen)") }}">{{ ic("eye") }}<span class="txt">{{ _("Werte verbergen") }}</span></button>
-    <button type="button" id="themaBtn" class="leiste-knopf" data-thema="auto" title="{{ _("Hell oder dunkel darstellen; automatisch folgt der Einstellung des Geräts") }}"><span class="thema-ic ti-auto">{{ ic("monitor") }}</span><span class="thema-ic ti-light">{{ ic("sun") }}</span><span class="thema-ic ti-dark">{{ ic("moon") }}</span><span class="txt">{{ _("Darstellung: Auto") }}</span></button>
-    {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" class="sprachform"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="leiste-knopf" name="sprache" value="{{ code }}" lang="{{ code }}">{{ ic("globe") }}<span>{{ name }}</span></button></form>{% endfor %}
-    {% if person %}<div class="leiste-person">
-      <a href="{{ url_for('profil') }}" class="{{ 'on' if aktiv=='profil' }}" title="{{ _("Mein Profil / Passwort ändern") }}"><span class="avatar" aria-hidden="true">{{ person['name'][:1]|upper }}</span><span>{{ person['name'] }}</span></a>
-      <a href="{{ url_for('logout') }}" class="abmelden" title="{{ _("Abmelden") }}" aria-label="{{ _("Abmelden") }}">{{ ic("logout") }}</a>
-    </div>{% endif %}
-  </div>
-</aside>
+<header class="kopf"><div class="kopf-innen">
+{% if mit_leiste %}
+<div class="kopf-zeile">
+  <a class="marke" href="{{ url_for('dashboard') }}">Finanzen</a>
+  <nav class="kopf-nav" aria-label="{{ _("Navigation") }}">
+    {{ nl('dashboard', 'dash', _("Übersicht")) }}
+    {{ nl('buchungen', 'buch', _("Buchungen")) }}
+    {{ nl('analyse', 'analyse', _("Auswertung")) }}
+    {{ nl('vermoegen', 'verm', _("Vermögen")) }}
+    <button type="button" data-mehr aria-controls="leiste" aria-expanded="false" class="{{ 'on' if aktiv not in ('dash','buch','analyse','verm') }}">{{ _("Mehr") }}</button>
+  </nav>
+  <aside class="leiste" id="leiste" aria-label="{{ _("Mehr") }}">
+    <button type="button" class="suchknopf" data-suche aria-haspopup="dialog">{{ ic("search", 16) }}<span>{{ _("Suchen") }}</span><kbd class="kbd-mod">⌘K</kbd></button>
+    <div class="leiste-gruppe">
+      {{ nl('analyse', 'analyse', _("Auswertung"), 'nur-handy') }}
+      {{ nl('fixkosten', 'fix', _("Fixkosten")) }}
+      {% if ausgleich_nav %}{{ nl('ausgleich', 'ausgleich', _("Ausgleich")) }}{% endif %}
+      {{ nl('toepfe_seite', 'toepfe', _("Spartöpfe")) }}
+      {{ nl('bargeld', 'bargeld', _("Bargeld")) }}
+      {% if haus_nav %}{{ nl('haus', 'haus', _("Haus")) }}{% endif %}
+      {{ nl('steuer', 'steuer', _("Steuer")) }}
+      {{ nl('regeln_seite', 'regeln', _("Regeln")) }}
+      {{ nl('import_seite', 'import', _("Import")) }}
+      {% if ist_admin %}{{ nl('personen', 'personen', _("Personen")) }}{% endif %}
+    </div>
+    <div class="leiste-fuss">
+      <button type="button" id="maskBtn" class="leiste-knopf" title="{{ _("Alle Beträge unscharf darstellen (z. B. zum Vorzeigen)") }}">{{ ic("eye") }}<span class="txt">{{ _("Werte verbergen") }}</span></button>
+      <button type="button" id="themaBtn" class="leiste-knopf" data-thema="auto" title="{{ _("Hell oder dunkel darstellen; automatisch folgt der Einstellung des Geräts") }}"><span class="thema-ic ti-auto">{{ ic("monitor") }}</span><span class="thema-ic ti-light">{{ ic("sun") }}</span><span class="thema-ic ti-dark">{{ ic("moon") }}</span><span class="txt">{{ _("Darstellung: Auto") }}</span></button>
+      {% for code, name in sprachen.items() if code != sprache %}<form method="post" action="{{ url_for('sprache_setzen') }}" class="sprachform"><input type="hidden" name="weiter" value="{{ request.full_path }}"><button class="leiste-knopf" name="sprache" value="{{ code }}" lang="{{ code }}">{{ ic("globe") }}<span>{{ name }}</span></button></form>{% endfor %}
+      {% if person %}<div class="leiste-person">
+        <a href="{{ url_for('profil') }}" class="{{ 'on' if aktiv=='profil' }}" title="{{ _("Mein Profil / Passwort ändern") }}"><span class="avatar" aria-hidden="true">{{ person['name'][:1]|upper }}</span><span>{{ person['name'] }}</span></a>
+        <a href="{{ url_for('logout') }}" class="abmelden" title="{{ _("Abmelden") }}" aria-label="{{ _("Abmelden") }}">{{ ic("logout") }}</a>
+      </div>{% endif %}
+    </div>
+  </aside>
+</div>
+{% endif %}
+{% block kopf %}{% endblock %}
+</div></header>
+{% if mit_leiste %}
 <div class="leiste-schleier" id="leisteSchleier" hidden></div>
 <nav class="tabs" aria-label="{{ _("Navigation") }}">
-  {{ nl('dashboard', 'dash', 'home', _("Übersicht")) }}
-  {{ nl('buchungen', 'buch', 'list', _("Buchungen")) }}
-  {{ nl('analyse', 'analyse', 'chart', _("Auswertung")) }}
-  {{ nl('vermoegen', 'verm', 'trend', _("Vermögen")) }}
-  <button type="button" id="mehrBtn" aria-controls="leiste" aria-expanded="false" class="{{ 'on' if aktiv not in ('dash','buch','analyse','verm') }}">{{ ic("dots") }}<span>{{ _("Mehr") }}</span></button>
+  {{ nl('dashboard', 'dash', _("Übersicht")) }}
+  {{ nl('buchungen', 'buch', _("Buchungen")) }}
+  {{ nl('vermoegen', 'verm', _("Vermögen")) }}
+  <button type="button" data-mehr aria-controls="leiste" aria-expanded="false" class="{{ 'on' if aktiv not in ('dash','buch','verm') }}">{{ _("Mehr") }}</button>
 </nav>
 {% endif %}
 {% with msgs = get_flashed_messages() %}{% if msgs %}<div class="toasts" role="status" aria-live="polite">{% for m in msgs %}<div class="flash toast"><span>{{ m }}</span><button type="button" class="toast-zu" aria-label="{{ _("Schließen") }}">{{ ic("x", 15) }}</button></div>{% endfor %}</div>{% endif %}{% endwith %}
@@ -81,12 +86,12 @@
 {% endif %}
 <script>
 (function () {
-  const leiste = document.getElementById("leiste"), knopf = document.getElementById("mehrBtn"), schleier = document.getElementById("leisteSchleier");
-  if (!leiste || !knopf) return;
+  const leiste = document.getElementById("leiste"), knoepfe = [...document.querySelectorAll("[data-mehr]")], schleier = document.getElementById("leisteSchleier");
+  if (!leiste) return;
   function setze(offen) {
-    leiste.classList.toggle("offen", offen); schleier.hidden = !offen; knopf.setAttribute("aria-expanded", String(offen));
+    leiste.classList.toggle("offen", offen); schleier.hidden = !offen; knoepfe.forEach(k => k.setAttribute("aria-expanded", String(offen)));
   }
-  knopf.addEventListener("click", () => setze(!leiste.classList.contains("offen")));
+  knoepfe.forEach(k => k.addEventListener("click", () => setze(!leiste.classList.contains("offen"))));
   schleier.addEventListener("click", () => setze(false));
   document.addEventListener("keydown", e => { if (e.key === "Escape") setze(false); });
 })();

@@ -1,23 +1,28 @@
 {% extends "base.html" %}
-{% block content %}
-<h1>{{ _("Buchungen") }}</h1>
-<form method="get" class="filter">
+{% from "_icons.html" import ic %}
+{% block kopf %}
+<div class="kopf-titel">
+  <h1>{{ _("Buchungen") }}</h1>
+  <form method="get" class="bfilter">
 {% if zeige_haus %}<input type="hidden" name="haus" value="1">{% endif %}
   {% if von and bis %}<input type="hidden" name="von" value="{{ von }}"><input type="hidden" name="bis" value="{{ bis }}">{% endif %}
   {% if typ %}<input type="hidden" name="typ" value="{{ typ }}">{% endif %}
-  <select name="konto" onchange="this.form.submit()"><option value="">{{ _("Alle Konten") }}</option>
-    {% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if konto==k.id|string }}>{{ k.name|konto }}</option>{% endfor %}</select>
   <select name="monat" onchange="this.form.submit()"><option value="">{{ _("Alle Monate") }}</option>
     {% for m in monate %}<option value="{{ m }}" {{ 'selected' if m==monat }}>{{ monat_label(m) }}</option>{% endfor %}</select>
+  <select name="konto" onchange="this.form.submit()"><option value="">{{ _("Alle Konten") }}</option>
+    {% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if konto==k.id|string }}>{{ k.name|konto }}</option>{% endfor %}</select>
   <select name="kategorie" onchange="this.form.submit()"><option value="">{{ _("Alle Kategorien") }}</option>
     {% for k in kategorien|abc %}<option value="{{ k }}" {{ 'selected' if k==kat }}>{{ k|kat }}</option>{% endfor %}</select>
-  <input name="q" value="{{ q }}" placeholder="{{ _("Suchen …") }}"><button>{{ _("Filtern") }}</button>
-  <button type="button" class="sec" onclick="regelDialog('', '', '')">{{ _("＋ Neue Regel") }}</button>
-  <a class="btn" href="{{ url_for('export_csv') }}" style="background:var(--bg);color:var(--text);border:1px solid var(--line)">{{ _("Export CSV") }}</a>
-</form>
-{% if von and bis %}<p class="muted" style="margin-top:-6px">{{ _("Zeitraum") }} {{ lang_datum(von) }} – {{ lang_datum(bis) }} · <a href="{{ url_for('buchungen', konto=konto, kategorie=kat, topf=topf, q=q, typ=typ) }}">{{ _("Zeitraum aufheben ×") }}</a></p>{% endif %}
-{% if typ %}<p class="muted" style="margin-top:-6px">{{ _('Nur {art}', art=tr({'giro':'Girokonten','tagesgeld':'Sparkonten','depot':'Depots','darlehen':'Darlehenskonten','bargeld':'Bargeld'}[typ])) }} · <a href="{{ url_for('buchungen', konto=konto, kategorie=kat, topf=topf, q=q, von=von, bis=bis) }}">{{ _("Filter aufheben ×") }}</a></p>{% endif %}
-<div class="card">
+  <label class="suchfeld">{{ ic("search", 18) }}<input type="search" name="q" value="{{ q }}" placeholder="{{ _("Suchen …") }}" aria-label="{{ _("Buchungen suchen") }}"></label>
+  </form>
+</div>
+{% endblock %}
+{% block content %}
+{% if von and bis %}<p class="muted">{{ _("Zeitraum") }} {{ lang_datum(von) }} – {{ lang_datum(bis) }} · <a href="{{ url_for('buchungen', konto=konto, kategorie=kat, topf=topf, q=q, typ=typ) }}">{{ _("Zeitraum aufheben ×") }}</a></p>{% endif %}
+{% if typ %}<p class="muted">{{ _('Nur {art}', art=tr({'giro':'Girokonten','tagesgeld':'Sparkonten','depot':'Depots','darlehen':'Darlehenskonten','bargeld':'Bargeld'}[typ])) }} · <a href="{{ url_for('buchungen', konto=konto, kategorie=kat, topf=topf, q=q, von=von, bis=bis) }}">{{ _("Filter aufheben ×") }}</a></p>{% endif %}
+<div class="bliste">
+<div class="bliste-links">
+<div class="bwerkzeug"><button type="button" class="textknopf" id="waehlen" aria-pressed="false">{{ _("Auswählen") }}</button><button type="button" class="textknopf" onclick="regelDialog('', '', '')">{{ _("Neue Regel") }}</button><a class="textknopf" href="{{ url_for('export_csv') }}">{{ _("Export CSV") }}</a></div>
 <div id="sammel" class="sammelleiste" hidden>
   <b><span id="s_n">0</span> {{ _("ausgewählt") }}</b>
   <select id="s_kat"><option value="">{{ _("Kategorie …") }}</option>{% for k in kategorien|abc %}<option value="{{ k }}">{{ k|kat }}</option>{% endfor %}</select>
@@ -27,30 +32,33 @@
 </div>
 <form method="post" id="sf" action="{{ url_for('buchungen_mehrfach') }}" hidden><input type="hidden" name="aktion" id="sf_aktion"><input type="hidden" name="kategorie" id="sf_kat"><span id="sf_ids"></span></form>
 <table class="buch">
-  <tr class="kopf"><th class="sel"><input type="checkbox" id="alle" title="{{ _("Alle sichtbaren auswählen") }}" onchange="alleWaehlen(this.checked)"></th><th>{{ _("Datum") }}</th><th>{{ _("Gegenpartei / Zweck") }}</th><th>{{ _("Konto") }}</th><th class="r">{{ _("Betrag") }}</th><th>{{ _("Kategorie") }}</th>{% if toepfe %}<th>{{ _("Spartopf") }}</th>{% endif %}<th></th></tr>
-  {% for b in rows %}<tr>
-    <td class="sel"><input type="checkbox" class="zsel" value="{{ b.id }}" onclick="zeileWaehlen(event, this)"></td>
-    <td class="dt">{{ b.datum[8:] }}.{{ b.datum[5:7] }}.{{ b.datum[2:4] }}</td>
-    <td class="txt"><span class="gp">{{ b.gegenpartei }}</span>{% if b.zweck %}<br><span class="muted zw" style="font-size:13px">{{ b.zweck }}</span>{% endif %}
-      {% if b.teil_von or b.betrag_orig is not none %}<br><span class="tag" style="font-size:12px" title="{{ _("Teil einer aufgeteilten Buchung") }}">{{ _("aufgeteilt") }}{% if b.betrag_orig is not none %} ({{ _("gesamt") }} {{ b.betrag_orig|abs|eur }}){% endif %}</span>{% endif %}</td>
-    <td class="muted kto">{{ b.konto|konto }}</td>
-    <td class="r btr {{ 'pos' if b.betrag>0 else '' }}">{{ b.betrag|eur }}</td>
-    <td class="kat">
-      <select onchange="setzen({{ b.id }}, this)">
-        {% for k in kategorien|abc %}<option value="{{ k }}" {{ 'selected' if k==b.kategorie }}>{{ k|kat }}</option>{% endfor %}
-      </select>
-      {% if b.via %}<div class="muted" style="font-size:12px;margin-top:3px" title="{{ _("Diese Buchung geht an bzw. kommt von einem eigenen Konto. Die Kategorie richtet sich nach der Einstellung dieses Kontos unter Import → Konten.") }}">{{ _("↳ lt. Konto-Einstellung") }} ({{ b.via }})</div>{% endif %}
-    </td>
-    <td class="akt"><button type="button" class="sec" title="{{ _("Regel aus dieser Buchung erstellen") }}"
-        data-gp="{{ b.gegenpartei }}" data-zweck="{{ b.zweck }}" data-kat="{{ b.kategorie }}"
-        onclick="regelAusZeile(this)">{{ _("Regel") }}</button>
-      {% if b.teil_von or b.betrag_orig is not none %}<form method="post" action="{{ url_for('buchung_teilen_aufheben', bid=b.id) }}" style="display:inline" onsubmit="return confirm({{ _js('Aufteilung aufheben? Die Teile werden wieder zu einer Buchung.') }})"><button class="sec" title="{{ _("Aufteilung aufheben") }}">{{ _("Teilung ✕") }}</button></form>
-      {% else %}<button type="button" class="sec" title="{{ _("Buchung auf mehrere Kategorien aufteilen") }}" data-id="{{ b.id }}" data-betrag="{{ b.betrag|abs }}" data-kat="{{ b.kategorie }}" data-text="{{ b.datum[8:] }}.{{ b.datum[5:7] }}. {{ b.gegenpartei }}" onclick="teilenDialog(this)">{{ _("Aufteilen") }}</button>{% endif %}</td>
-  </tr>{% else %}<tr><td colspan="8" class="muted">{{ _("Keine Buchungen gefunden.") }}</td></tr>{% endfor %}
+  <tr class="kopfz"><th class="sel"><input type="checkbox" id="alle" title="{{ _("Alle sichtbaren auswählen") }}" onchange="alleWaehlen(this.checked)"></th><th>{{ _("Datum") }}</th><th>{{ _("Empfänger") }}</th><th>{{ _("Kategorie") }}</th><th class="r">{{ _("Betrag") }}</th></tr>
+  {% set ns = namespace(tag='') %}
+  {% for b in rows %}{% if b.datum != ns.tag %}{% set ns.tag = b.datum %}<tr class="tagz"><td colspan="5">{{ _("Heute") if b.datum == heute else _("Gestern") if b.datum == gestern else lang_datum(b.datum) }}</td></tr>{% endif %}
+  <tr class="bz" data-id="{{ b.id }}" data-datum="{{ lang_datum(b.datum) }}" data-konto="{{ b.konto|konto }}" data-gp="{{ b.gegenpartei }}" data-zweck="{{ b.zweck }}" data-kat="{{ b.kategorie }}" data-betrag="{{ b.betrag }}"
+      {%- if b.via %} data-via="{{ b.via }}"{% endif %}{% if b.teil_von or b.betrag_orig is not none %} data-teil="{{ b.betrag_orig|abs|eur if b.betrag_orig is not none else '' }}"{% endif %}>
+    <td class="sel"><input type="checkbox" class="zsel" value="{{ b.id }}" aria-label="{{ _("Auswählen") }}" onclick="zeileWaehlen(event, this)"></td>
+    <td class="dt">{{ lang_datum(b.datum) }}</td>
+    <td class="txt"><button type="button" class="gp">{{ b.gegenpartei or b.zweck or '–' }}</button></td>
+    <td class="kat{{ ' offen' if b.kategorie == 'Unkategorisiert' }}">{{ b.kategorie|kat }}{% if b.teil_von or b.betrag_orig is not none %} · {{ _("aufgeteilt") }}{% endif %}</td>
+    <td class="r btr{{ ' ein' if b.betrag > 0 }}">{{ ('+' ~ (b.betrag|eur)) if b.betrag > 0 else ((-b.betrag)|eur) }}</td>
+  </tr>{% else %}<tr class="leer"><td colspan="5" class="muted">{{ _("Keine Buchungen gefunden.") }}</td></tr>{% endfor %}
 </table>
 </div>
+<aside class="bdetail" id="bdetail" aria-label="{{ _("Ausgewählte Buchung") }}" hidden>
+  <button type="button" class="bd-zu" id="bdZu" aria-label="{{ _("Schließen") }}">{{ ic("x", 18) }}</button>
+  <div><div class="muted" id="bd_kopf"></div><h2 id="bd_gp"></h2><div class="bd-betrag" id="bd_betrag"></div><div class="muted bd-zweck" id="bd_zweck"></div>
+    <div class="muted klein" id="bd_teil" hidden></div></div>
+  <label>{{ _("Kategorie") }}<select id="bd_kat">{% for k in kategorien|abc %}<option value="{{ k }}">{{ k|kat }}</option>{% endfor %}</select></label>
+  <div class="muted klein" id="bd_via" title="{{ _("Diese Buchung geht an bzw. kommt von einem eigenen Konto. Die Kategorie richtet sich nach der Einstellung dieses Kontos unter Import → Konten.") }}" hidden></div>
+  <div class="bd-knoepfe"><button type="button" class="sec" id="bd_teilen">{{ _("Aufteilen") }}</button>
+    <form method="post" id="bd_ganz" onsubmit="return confirm({{ _js('Aufteilung aufheben? Die Teile werden wieder zu einer Buchung.') }})" hidden><button class="sec">{{ _("Aufteilung aufheben") }}</button></form>
+    <button type="button" class="sec" id="bd_regel">{{ _("Regel anlegen") }}</button></div>
+</aside>
+<div class="bd-schleier" id="bdSchleier" hidden></div>
+</div>
 
-<dialog id="dlg" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);padding:20px;width:min(460px,92vw)">
+<dialog id="dlg" class="fenster">
   <h2 style="margin-top:0">{{ _("Neue Regel") }}</h2>
   <form method="dialog" id="rf" style="display:grid;gap:10px" onsubmit="return false">
     <label>{{ _("Wenn die Gegenpartei …") }}<br><span style="display:flex;gap:6px"><select id="r_gp_m" onchange="vorschau()" title="{{ _("enthält = der Text darf Teil des Feldes sein · genau = das ganze Feld muss so lauten") }}"><option value="">{{ _("enthält") }}</option><option value="1">{{ _("ist genau") }}</option></select><input id="r_gp" style="flex:1;min-width:0" oninput="vorschau()" autocomplete="off"></span></label>
@@ -68,7 +76,7 @@
     </div>
   </form>
 </dialog>
-<dialog id="tdlg" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);padding:20px;width:min(480px,94vw)">
+<dialog id="tdlg" class="fenster">
   <h2 style="margin-top:0">{{ _("Buchung aufteilen") }}</h2>
   <p class="muted" id="t_info" style="margin-top:0"></p>
   <form method="post" id="tf" style="display:grid;gap:10px">
@@ -86,13 +94,54 @@
 {% block scripts %}
 <script>
 const dlg = document.getElementById("dlg");
-// Handy: lange Verwendungszwecke sind auf drei Zeilen gekürzt, Antippen zeigt den ganzen Text
-document.querySelectorAll("table.buch td.txt").forEach(td => td.addEventListener("click", () => td.classList.toggle("auf")));
 const tdlg = document.getElementById("tdlg");
 const KATS = {{ kategorien|abc|kat_paare|tojson }};
 let tGesamt = 0, tKat = "", tBulk = false;
+// --- Details der angeklickten Buchung: am Computer rechts neben der Liste, auf dem Handy als Blatt von unten ---
+const bd = id => document.getElementById(id), detail = bd("bdetail"), schmal = matchMedia("(max-width:900px)");
+const eurBetrag = v => (v > 0 ? "+" : "") + eur2(Math.abs(v));
+let bzAktiv = null;
+function detailZeigen(tr) {
+  if (bzAktiv) bzAktiv.classList.remove("an");
+  bzAktiv = tr; tr.classList.add("an");
+  const d = tr.dataset, geteilt = "teil" in d;
+  bd("bd_kopf").textContent = d.datum + " · " + d.konto;
+  bd("bd_gp").textContent = d.gp || d.zweck || "–";
+  bd("bd_betrag").textContent = eurBetrag(parseFloat(d.betrag));
+  bd("bd_zweck").textContent = d.gp ? d.zweck : "";
+  bd("bd_teil").hidden = !geteilt;
+  bd("bd_teil").textContent = {{ _("Teil einer aufgeteilten Buchung")|tojson }} + (d.teil ? " (" + {{ _("gesamt")|tojson }} + " " + d.teil + ")" : "");
+  bd("bd_kat").value = d.kat; bd("bd_kat").style.outline = "";
+  bd("bd_via").hidden = !d.via; bd("bd_via").textContent = d.via ? {{ _("↳ lt. Konto-Einstellung")|tojson }} + " (" + d.via + ")" : "";
+  bd("bd_teilen").hidden = geteilt; bd("bd_ganz").hidden = !geteilt;
+  bd("bd_ganz").action = "/buchung/" + d.id + "/teilen_aufheben";
+  Object.assign(bd("bd_teilen").dataset, {id: d.id, betrag: Math.abs(parseFloat(d.betrag)), kat: d.kat, text: d.datum + " " + d.gp});
+  Object.assign(bd("bd_regel").dataset, {gp: d.gp, zweck: d.zweck, kat: d.kat});
+  detail.hidden = false; bd("bdSchleier").hidden = !schmal.matches;
+}
+function detailZu() {
+  detail.hidden = true; bd("bdSchleier").hidden = true;
+  if (bzAktiv) { bzAktiv.classList.remove("an"); bzAktiv.querySelector(".gp").focus({preventScroll: true}); bzAktiv = null; }
+}
+document.querySelectorAll("tr.bz").forEach(tr => tr.addEventListener("click", e => {
+  if (e.target.closest(".sel")) return;
+  if (document.body.classList.contains("waehlt")) { const c = tr.querySelector(".zsel"); c.checked = !c.checked; letzte = c; sammelAnzeige(); return; }
+  detailZeigen(tr);
+}));
+bd("bdZu").addEventListener("click", detailZu); bd("bdSchleier").addEventListener("click", detailZu);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && schmal.matches && !detail.hidden && !document.querySelector("dialog[open]")) detailZu(); });
+bd("bd_kat").addEventListener("change", e => setzen(bzAktiv.dataset.id, e.target));
+bd("bd_teilen").addEventListener("click", e => teilenDialog(e.currentTarget));
+bd("bd_regel").addEventListener("click", e => regelAusZeile(e.currentTarget));
+schmal.addEventListener("change", () => { bd("bdSchleier").hidden = detail.hidden || !schmal.matches; });
 const zsel = () => [...document.querySelectorAll(".zsel:checked")];
 let letzte = null;
+// Auswahlmodus: blendet die Kästchen ein (am Computer erscheinen sie auch beim Darüberfahren)
+function auswahlModus(an) { document.getElementById("waehlen").setAttribute("aria-pressed", String(an)); }
+document.getElementById("waehlen").addEventListener("click", e => {
+  const an = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  if (an) { auswahlModus(true); sammelAnzeige(); } else sammelLeeren();
+});
 function zeileWaehlen(e, cb) {
   const alle = [...document.querySelectorAll(".zsel")];
   if (e.shiftKey && letzte && letzte !== cb) {
@@ -102,11 +151,12 @@ function zeileWaehlen(e, cb) {
   letzte = cb; sammelAnzeige();
 }
 function alleWaehlen(v) { document.querySelectorAll(".zsel").forEach(x => x.checked = v); sammelAnzeige(); }
-function sammelLeeren() { document.getElementById("alle").checked = false; alleWaehlen(false); }
+function sammelLeeren() { auswahlModus(false); document.getElementById("alle").checked = false; alleWaehlen(false); }
 function sammelAnzeige() {
   const n = zsel().length;
   document.getElementById("s_n").textContent = n;
   document.getElementById("sammel").hidden = n === 0;
+  document.body.classList.toggle("waehlt", n > 0 || document.getElementById("waehlen").getAttribute("aria-pressed") === "true");
   document.querySelectorAll(".zsel").forEach(x => x.closest("tr").classList.toggle("gewaehlt", x.checked));
 }
 function sammelSenden(aktion) {
@@ -163,6 +213,7 @@ async function setzen(id, sel) {
   if (!r.ok) { alert(txf({{ _('Speichern fehlgeschlagen (Status {s}).')|tojson }}, {s: r.status})); return; }
   const j = await r.json().catch(() => ({}));
   if (j.kategorie && j.kategorie !== sel.value) alert(txf({{ _('Der Server hat „{a}“ gespeichert statt „{b}“ (manuell={m}).')|tojson }}, {a: j.kategorie, b: sel.value, m: j.manuell}));
+  try { sessionStorage.setItem("buchung", id); } catch (e) { /* egal */ }
   location.reload();
 }
 async function topfSetzen(id, sel) {
@@ -243,6 +294,12 @@ async function speichern() {
   if (document.getElementById("r_ueber").checked) fd.append("ueberschreiben", "1");
   const r = await fetch("{{ url_for('regel_neu') }}", {method: "POST", body: fd});
   if (r.ok) location.reload(); else document.getElementById("r_vor").textContent = {{ _('Bitte ein Stichwort eingeben.')|tojson }};
+}
+// Am Computer ist immer eine Buchung geöffnet: die zuletzt geänderte, sonst die erste
+if (!schmal.matches) {
+  let id = null; try { id = sessionStorage.getItem("buchung"); sessionStorage.removeItem("buchung"); } catch (e) { /* egal */ }
+  const tr = (id && document.querySelector(`tr.bz[data-id="${CSS.escape(id)}"]`)) || document.querySelector("tr.bz");
+  if (tr) detailZeigen(tr);
 }
 </script>
 {% endblock %}

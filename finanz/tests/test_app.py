@@ -112,14 +112,14 @@ class Rechnung(Basis):
 class KachelVeraenderung(Basis):
     def test_ohne_kontostand_summe_der_buchungen(self):
         self.oktober()
-        t = self.text("/?modus=monat")
+        t = self.text("/analyse?ansicht=periode&modus=monat")
         self.assertIn("Veränderung Girokonto +950,00 € Einnahmen − Ausgaben − Gespart", t)
 
     def test_kontostand_passt_kein_hinweis(self):
         self.oktober()
         self.saldo("2026-09-25", 1000.0)
         self.saldo("2026-10-20", 1950.0)
-        t = self.text("/?modus=monat")
+        t = self.text("/analyse?ansicht=periode&modus=monat")
         self.assertIn("Veränderung Girokonto +950,00 € Kontostand 1.000,00 € → 1.950,00 €", t)
         self.assertNotIn("fehlen", t)
 
@@ -127,7 +127,7 @@ class KachelVeraenderung(Basis):
         self.oktober()
         self.saldo("2026-09-25", 1000.0)
         self.saldo("2026-10-20", 1600.0)
-        for url in ("/?modus=monat", "/analyse?z=2026"):
+        for url in ("/analyse?ansicht=periode&modus=monat", "/analyse?z=2026"):
             t = self.text(url)
             self.assertIn("Veränderung Girokonto +600,00 € Kontostand 1.000,00 € → 1.600,00 €", t, url)
             self.assertIn("Buchungen ergeben +950,00 €, -350,00 € fehlen", t, url)
@@ -136,7 +136,7 @@ class KachelVeraenderung(Basis):
         self.oktober()
         self.saldo("2026-09-25", 1000.0)
         self.saldo("2026-10-20", 1600.0)
-        t = self.text("/?modus=monat", "en")
+        t = self.text("/analyse?ansicht=periode&modus=monat", "en")
         self.assertIn("Change in checking account +600,00 €", t)
         self.assertIn("Transactions add up to +950,00 €, -350,00 € missing", t)
 
@@ -302,7 +302,7 @@ class Vorschau(Basis):
         self.assertIsNotNone(v["minus_ab"])
         t = self.text("/?modus=monat")
         self.assertIn("geht das Girokonto voraussichtlich ins Minus", t)
-        self.assertIn("Vorschau Girokonto", t)
+        self.assertIn('aria-label="Vorschau Girokonto"', self.client.get("/?modus=monat").get_data(as_text=True))
 
     def test_ohne_kontostand_keine_vorschau(self):
         self.oktober()
@@ -417,7 +417,7 @@ class Import(Basis):
                 A.import_csv("a;b\n1;2\n", GIRO, "x.csv")
 
 
-SEITEN = ["/", "/analyse", "/analyse?z=gesamt", "/monate", "/buchungen", "/fixkosten", "/steuer", "/ausgleich", "/haus",
+SEITEN = ["/", "/?modus=monat", "/analyse", "/analyse?ansicht=periode", "/analyse?z=gesamt", "/monate", "/buchungen", "/fixkosten", "/steuer", "/ausgleich", "/haus",
           "/vermoegen", "/toepfe", "/bargeld", "/regeln", "/import", "/bankprofile", "/personen", "/profil"]
 
 
@@ -541,7 +541,7 @@ class Seiten(Basis):
     def test_ausgaben_nach_kategorie_mit_einnahmen(self):
         """Der Kreis bekommt die Einnahmen des Zeitraums mit, damit er den Anteil daran zeigen kann."""
         self.oktober()
-        for url in ("/?monat=2026-10", "/analyse?z=gesamt", "/monate?m=2026-10"):   # /monate leitet zur Monatsauswertung
+        for url in ("/analyse?ansicht=periode&modus=monat", "/analyse?z=gesamt", "/monate?m=2026-10"):   # /monate leitet zur Monatsauswertung
             with self.subTest(url=url):
                 html = self.client.get(url, follow_redirects=True).get_data(as_text=True)
                 self.assertIn("{einnahmen: D.donut_einnahmen}", html)
@@ -552,6 +552,34 @@ class Seiten(Basis):
         self.saldo("2026-09-25", 1000.0)
         self.saldo("2026-10-20", 1600.0)
         self.pruefe_alle()
+
+    def test_uebersicht_zeigt_hinweise_nur_bei_bedarf(self):
+        self.oktober()
+        self.saldo("2026-09-25", 1000.0)
+        self.saldo("2026-10-20", 1950.0)
+        t = self.text("/?modus=monat")
+        self.assertNotIn("ohne Kategorie", t)
+        self.assertNotIn("Lücken-Prüfung", t)
+        self.assertIn("Letzte Buchungen", t)
+        self.buchung("2026-10-21", -10.0, "Unkategorisiert")
+        self.saldo("2026-10-22", 1500.0)
+        t = self.text("/?modus=monat")
+        self.assertIn("1 Buchung(en) ohne Kategorie", t)
+        self.assertIn("Lücken-Prüfung", t)
+
+    def test_buchungsliste_liefert_details_je_zeile(self):
+        self.buchung("2026-10-03", -42.18, "Lebensmittel", gp='REWE "Markt" & Co')
+        html = self.client.get("/buchungen").get_data(as_text=True)
+        self.assertIn('data-gp="REWE &#34;Markt&#34; &amp; Co"', html)
+        self.assertIn('data-betrag="-42.18"', html)
+        self.assertIn('data-kat="Lebensmittel"', html)
+
+    def test_periode_aus_der_uebersicht_ist_verlinkt(self):
+        self.oktober()
+        html = self.client.get("/").get_data(as_text=True)
+        ziel = re.search(r'href="(/analyse\?ansicht=periode[^"]*periode=2026-10-01[^"]*)"', html)
+        self.assertTrue(ziel)
+        self.assertIn("Geldfluss", self.text(ziel.group(1).replace("&amp;", "&")))
 
     def test_schnellsuche(self):
         self.buchung("2026-10-03", -42.18, "Lebensmittel", gp="REWE Markt")
@@ -753,6 +781,11 @@ class Uebersetzung(unittest.TestCase):
 
     def test_uebersicht(self):
         self.pruefe("dashboard.html")
+
+    def test_umgebaute_seiten(self):
+        for seite in ("base.html", "periode.html", "buchungen.html", "vermoegen.html"):
+            with self.subTest(seite=seite):
+                self.pruefe(seite)
 
     def test_steuerwissen(self):
         with open(os.path.join(APP_DIR, "static", "i18n", "en.json"), encoding="utf-8") as f:

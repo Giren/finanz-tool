@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block kopf %}
+{% if leer %}<h1>{{ _("Auswertung") }}</h1>{% else %}
+<div class="kopf-titel">
+  <h1>{{ _("Auswertung") }}</h1>
+  <form method="get" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <input type="hidden" name="ansicht" value="periode"><input type="hidden" name="modus" value="{{ modus }}">
+    {% include "_zeit.html" %}
+    <span class="seg">
+      <a href="{{ url_for('analyse', ansicht='periode', modus='gehalt') }}" class="{{ 'on' if modus=='gehalt' }}">{{ _("Gehalt zu Gehalt") }}</a>
+      <a href="{{ url_for('analyse', ansicht='periode', modus='monat') }}" class="{{ 'on' if modus=='monat' }}">{{ _("Kalendermonat") }}</a>
+    </span>
+    <select name="periode" onchange="this.form.submit()" aria-label="{{ _("Zeitraum") }}">
+      {% for p in pers %}<option value="{{ p.start }}" {{ 'selected' if p.start==cur.start }}>{{ p.label }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if leer %}
+  <div class="card"><p>{{ _('Noch keine Buchungen. Lade unter <a href="{url}">Import</a> deinen ersten DKB-Export (CSV) hoch.', url=url_for('import_seite')) }}</p></div>
+{% else %}
+{% if hinweis_kein_gehalt %}<div class="warn">{{ _('Es gibt noch keine Buchung mit der Kategorie „Gehalt“, deshalb zeige ich Kalendermonate. Ordne deinen Gehaltseingang unter <a href="{url}">Buchungen</a> der Kategorie „Gehalt“ zu und leg dafür eine Regel an.', url=url_for('buchungen')) }}</div>{% endif %}
+
+{% set vl = daten.verlauf %}
+{% macro trend(werte, weniger_gut=False) -%}
+  {%- if not cur.offen and werte|length > 1 and werte[-2] > 0.005 -%}
+    {%- set p = (werte[-1] - werte[-2]) / werte[-2] * 100 -%}
+    {%- set gut = (p < 0) if weniger_gut else (p > 0) -%}
+    <span class="{{ 'pos' if gut else 'neg' if p|abs >= 0.5 else 'muted' }}">{{ ('+' if p >= 0.5 else '') ~ ('%.0f'|format(p)) }} %</span> <span class="muted">{{ _("ggü. Vorperiode") }}</span>
+  {%- endif -%}
+{%- endmacro %}
+<div class="row kpis">
+  <div class="card kpi"><div class="l">{{ _("Einnahmen") }}</div><div class="v pos">{{ d.einnahmen|eur }}</div>
+    <div class="kpi-fuss"><span>{% if d.gehalt and d.einnahmen - d.gehalt > 0.005 %}{{ _("davon Gehalt") }} {{ d.gehalt|eur }}{% else %}{{ trend(vl.einnahmen) }}{% endif %}</span></div></div>
+  <div class="card kpi"><div class="l">{{ _("Ausgaben") }}</div><div class="v neg">{{ d.ausgaben|eur }}</div>
+    <div class="kpi-fuss"><span>{{ trend(vl.ausgaben, True) }}</span></div></div>
+  <a class="card kpi cardlink" href="{{ url_for('buchungen', kategorie='Sparen', von=cur.start, bis=cur.end, typ='giro') }}" title="{{ _("Zeigt alle Sparbuchungen dieser Periode") }}"><div class="l">{{ _("Gespart") }}</div><div class="v">{{ d.sparen|eur }}</div>
+    <div class="kpi-fuss"><span class="muted">{{ '%.0f'|format(sparquote) }} {{ _("% der Einnahmen · Buchungen ansehen →") }}</span></div></a>
+  {% include "_veraenderung.html" %}
+</div>
+
+<div class="row">
+  <div class="card"><h2>{{ _("Ausgaben nach Kategorie") }}</h2><div id="donut"></div></div>
+  <div class="card"><h2>{{ _("Einnahmen, Ausgaben, Sparen – letzte Perioden") }}</h2><div id="verlauf"></div></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>{{ _("Geldfluss") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("woher das Geld kommt und wohin es in dieser Periode fließt (Klick auf Ziele zeigt die Buchungen)") }}</span></h2>
+  <div id="sankey"></div>
+</div>
+
+
+{% include "_sparen.html" %}
+
+<div class="card" style="margin-bottom:16px">
+  <h2>{{ _("Kategorien im Detail") }} <span class="muted" style="font-weight:400;font-size:13px">· {{ _("Klick auf eine Kategorie zeigt die Buchungen") }}</span></h2>
+  <table>
+    <tr><th>{{ _("Kategorie") }}</th><th class="r">{{ _("Diese Periode") }}</th><th class="r">{{ _("Jahr") }} {{ jahr }}</th><th style="width:30%">{{ _("Anteil an den Ausgaben") }}</th></tr>
+    {% for f in fokus %}<tr>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=cur.start, bis=cur.end) }}"><i class="katpunkt" style="background:{{ kat_farbe(f.name) }}"></i>{{ f.name|kat }}</a></td>
+      <td class="r">{{ f.monat|eur }}</td><td class="r">{{ f.jahr|eur }}</td>
+      <td><div class="bar"><div style="width:{{ (f.monat / d.ausgaben * 100) if d.ausgaben else 0 }}%;background:{{ kat_farbe(f.name) }}"></div></div></td>
+    </tr>{% endfor %}
+    {% if weitere %}<tr class="sub"><td colspan="4">{{ _("Weitere Kategorien") }}</td></tr>
+    {% for f in weitere %}<tr>
+      <td><a href="{{ url_for('buchungen', kategorie=f.name, von=cur.start, bis=cur.end) }}"><i class="katpunkt" style="background:{{ kat_farbe(f.name) }}"></i>{{ f.name|kat }}</a></td>
+      <td class="r">{{ f.monat|eur }}</td><td class="r">{{ f.jahr|eur }}</td>
+      <td><div class="bar"><div style="width:{{ (f.monat / d.ausgaben * 100) if d.ausgaben and f.monat > 0 else 0 }}%;background:{{ kat_farbe(f.name) }}"></div></div></td>
+    </tr>{% endfor %}{% endif %}
+    <tr><td><b>{{ _("Summe Ausgaben") }}</b></td><td class="r"><b>{{ d.ausgaben|eur }}</b></td><td class="r"><b>{{ ((fokus|sum(attribute='jahr')) + (weitere|sum(attribute='jahr')))|eur }}</b></td><td></td></tr>
+  </table>
+</div>
+
+<div class="card"><h2>{{ _("Schwerpunkte im Verlauf") }}</h2><div id="fokus"></div></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% if not leer %}
+<script>
+const D = {{ daten|tojson }};
+sankey(document.getElementById("sankey"), D.sankey);
+donut(document.getElementById("donut"), D.donut, undefined, {einnahmen: D.donut_einnahmen});
+balken(document.getElementById("verlauf"), D.verlauf.labels, [
+  {name: {{ _("Einnahmen")|tojson }}, werte: D.verlauf.einnahmen, farbe: "var(--pos)"},
+  {name: {{ _("Ausgaben")|tojson }}, werte: D.verlauf.ausgaben, farbe: "var(--neg)"},
+  {name: {{ _("Gespart")|tojson }}, werte: D.verlauf.sparen, farbe: "var(--c1)"}]);
+balken(document.getElementById("fokus"), D.fokus.labels,
+  D.fokus.serien.map((s, i) => ({name: s.name, werte: s.werte, farbe: s.farbe || `var(--c${i + 1})`})), 280, {summe: true});
+</script>{% endif %}{% endblock %}

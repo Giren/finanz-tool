@@ -374,3 +374,19 @@ NEU IN VERSION 1.14.0
 - Ausgaben nach Kategorie (Übersicht, Auswertung, Monatsauswertung): Neben dem Anteil an allen Ausgaben ("% Ausg.")
   steht jetzt auch der Anteil an den Einnahmen des Zeitraums ("% Einn."). Eine Summenzeile zeigt, welcher Teil der
   Einnahmen insgesamt ausgegeben wurde. Beim Darüberfahren über den Kreis stehen beide Werte im Hinweis.
+
+NEU IN VERSION 1.15.0
+- Neue Oberfläche: petrolfarbener Kopf, flache Flächen statt Karten, eigene Schrift (liegt der App bei, läuft offline).
+  Orange heißt überall "geschätzt". Hell und Dunkel wie bisher umschaltbar.
+- Navigation: Übersicht, Buchungen, Auswertung und Vermögen stehen oben (auf dem Handy unten, dort liegt die Auswertung
+  unter "Mehr"). Alles Weitere, auch Suche, "Werte verbergen", Darstellung und Sprache, liegt unter "Mehr".
+- Übersicht: Kontostand mit Vorschau, Summen der Periode und die letzten Buchungen. Hinweise (ohne Kategorie, Ausgleich,
+  Minus, Lücken, "Bitte kurz prüfen") erscheinen als je eine Zeile, nur wenn etwas ansteht. "Wie wird gerechnet?" zeigt
+  Termine, Monatsbilanz und Tagesausgaben der Vorschau.
+- Auswertung: neue Ansicht "Periode" für eine einzelne Gehaltsperiode. Dort stehen Geldfluss, Kategorien im Detail,
+  Sparen im Detail und Schwerpunkte, die bisher auf der Übersicht waren.
+- Buchungen: Die Liste zeigt nur Datum, Empfänger, Kategorie und Betrag. Klick auf eine Buchung öffnet Verwendungszweck,
+  Konto, Kategorie, "Aufteilen" und "Regel anlegen". Mehrere Buchungen über "Auswählen" markieren.
+- Vermögen: Klick auf ein Konto öffnet Verlauf, Depot-Positionen und Notgroschen. Die Annahmen für den Ausblick liegen
+  hinter "Annahmen ändern"; das Diagramm "Verteilung" ist durch Prozentwerte in der Kontenliste ersetzt.
+- Behoben: Die Schnellsuche (Strg K / ⌘K) funktionierte auf der Steuer-Seite nicht.

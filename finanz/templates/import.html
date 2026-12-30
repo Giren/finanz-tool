@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Import") }}</h1>
+{% endblock %}
+{% block content %}
 <div class="card" style="max-width:640px;margin-bottom:16px">
   <p style="margin-top:0">{{ _("Exporte als <b>CSV</b> hochladen (<b>DKB</b>, <b>Volksbank</b> und <b>Sparkasse</b>, das Format wird erkannt). Mehrere Dateien gleichzeitig sind möglich.") }}</p>
   <ul style="padding-left:18px">

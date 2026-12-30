@@ -1,11 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
-{% if leer %}
-  <h1>{{ _("Auswertung") }}</h1>
-  <div class="card"><p>{{ _('Noch keine Buchungen. Lade unter <a href="{url}">Import</a> deinen ersten DKB-Export (CSV) hoch.', url=url_for('import_seite')) }}</p></div>
-{% else %}
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-  <h1 style="margin:0">{{ _("Auswertung") }} <span class="muted" style="font-weight:400">{{ cur.kurz }}{% if cur.offen %} · {{ _("läuft") }}{% endif %}</span></h1>
+{% block kopf %}
+{% if leer %}<h1>{{ _("Auswertung") }}</h1>{% else %}
+<div class="kopf-titel">
+  <h1>{{ _("Auswertung") }} <span class="muted" style="font-weight:400">{{ cur.kurz }}{% if cur.offen %} · {{ _("läuft") }}{% endif %}</span></h1>
   <form method="get" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     {% include "_zeit.html" %}
     {% if vor %}<a class="btn" href="{{ url_for('analyse', m=vor) }}" title="{{ _("Vormonat") }}">←</a>{% endif %}
@@ -15,6 +12,12 @@
     {% if nach %}<a class="btn" href="{{ url_for('analyse', m=nach) }}" title="{{ _("Folgemonat") }}">→</a>{% endif %}
   </form>
 </div>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if leer %}
+  <div class="card"><p>{{ _('Noch keine Buchungen. Lade unter <a href="{url}">Import</a> deinen ersten DKB-Export (CSV) hoch.', url=url_for('import_seite')) }}</p></div>
+{% else %}
 
 {% include "_kontostaende.html" %}
 

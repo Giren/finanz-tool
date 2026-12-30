@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block content %}
+{% block kopf %}
 <h1>{{ _("Regeln") }}</h1>
+{% endblock %}
+{% block content %}
 <p class="muted">{{ _("Enthält eine Buchung das Stichwort im gewählten Feld, bekommt sie die Kategorie. Längere Stichworte gewinnen vor kürzeren. Optional setzt die Regel auch die Steuer-Art, dann landen passende Buchungen automatisch in der Steuer-Jahresliste (z. B. „spende“ → Spenden). Manuell gesetzte Kategorien, Töpfe und Steuer-Arten bleiben immer erhalten.") }}</p>
 <div class="card" style="margin-bottom:16px">
   <form method="post" class="filter" style="margin:0">
@@ -47,7 +49,7 @@
   {% if eigene %}<div class="chips">{% for e in eigene %}<form method="post" action="{{ url_for('kategorie_loeschen') }}" style="display:inline"><span class="tag">{{ e }} <button class="linkbtn" name="name" value="{{ e }}" title="{{ _("Kategorie löschen") }}" onclick="return confirm({{ _js('Kategorie „{n}“ löschen?', n=e) }})">✕</button></span></form>{% endfor %}</div>{% endif %}
 </div>
 <div class="card">
-<table>
+<table class="regeltab">
   <tr><th>{{ _("Stichwort") }}</th><th>{{ _("Feld") }}</th><th>{{ _("Kategorie") }}</th><th></th></tr>
   {% for r in rows %}<tr><td>{{ regel_anzeige(r.stichwort, r.feld) }}</td>
     <td class="muted">{{ tr({'alle':'Gegenpartei oder Zweck','gegenpartei':'Gegenpartei','zweck':'Verwendungszweck','kombi':'Gegenpartei + Zweck'}[r.feld]) }}</td>

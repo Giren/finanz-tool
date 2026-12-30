@@ -45,6 +45,11 @@ addEventListener("resize", () => {
   _rt = setTimeout(() => REG.forEach(h => { if (h.isConnected && h._w !== h.clientWidth) { tipHide(); h._w = h.clientWidth; h.innerHTML = ""; h._fn(h); } }), 150);
 });
 
+// Diagramme in einem gerade geöffneten Panel neu zeichnen (geschlossen haben sie keine Breite)
+function neuZeichnen() {
+  REG.forEach(h => { if (h.isConnected && h.clientWidth && h._w !== h.clientWidth) { h._w = h.clientWidth; h.innerHTML = ""; h._fn(h); } });
+}
+
 // --- Donut ------------------------------------------------------------------------------------
 // daten: [{label, wert, href?}]  – mit href sind Segment und Legendeneintrag anklickbar
 // opts.einnahmen: zusätzlich den Anteil jeder Kategorie an den Einnahmen zeigen
@@ -154,6 +159,7 @@ function balkenZeichnen(host, labels, serien, hoehe, opts) {
 // --- Linien über Zeit -------------------------------------------------------------------------
 // serien: [{name, punkte:[{datum, saldo}], farbe}]
 // opts.markierung = {datum, text}: senkrechte Linie, z. B. für „heute“
+// opts.schlicht: nur Linien und Anfang/Ende auf der Zeitachse, ohne Raster, Werteachse und Legende
 function linien(host, serien, hoehe = 260, opts = {}) {
   const alle = serien.flatMap(s => s.punkte);
   if (alle.length === 0) { host.innerHTML = `<p class="muted">${esc(tx("Noch keine Stände vorhanden."))}</p>`; return; }
@@ -161,7 +167,7 @@ function linien(host, serien, hoehe = 260, opts = {}) {
 }
 function linienZeichnen(host, serien, hoehe, opts = {}) {
   const alle = serien.flatMap(s => s.punkte);
-  const W = Math.max(300, host.clientWidth || 640), H = hoehe, L = 66, B = 26, T = 10, Rr = 14;
+  const W = Math.max(300, host.clientWidth || 640), H = hoehe, L = opts.schlicht ? 0 : 66, B = 26, T = 10, Rr = opts.schlicht ? 0 : 14;
   const t = d => new Date(d).getTime();
   let t0 = Math.min(...alle.map(p => t(p.datum))), t1 = Math.max(...alle.map(p => t(p.datum)));
   if (t0 === t1) { t0 -= 864e5 * 15; t1 += 864e5 * 15; }
@@ -174,7 +180,7 @@ function linienZeichnen(host, serien, hoehe, opts = {}) {
   const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "chart", style: "max-width:100%"}, null);
   const X = d => L + (t(d) - t0) / (t1 - t0) * (W - L - Rr);
   const Y = v => T + (H - B - T) * (1 - (v - min) / (max - min));
-  for (let i = 0; i <= 4; i++) {
+  for (let i = 0; i <= 4 && !opts.schlicht; i++) {
     const v = min + (max - min) * i / 4;
     el("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "var(--line)"}, svg);
     el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, fmtAchse(v));
@@ -183,11 +189,13 @@ function linienZeichnen(host, serien, hoehe, opts = {}) {
   if (opts.markierung && t(opts.markierung.datum) >= t0 && t(opts.markierung.datum) <= t1) {
     const mx = X(opts.markierung.datum);
     el("line", {x1: mx, x2: mx, y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1}, svg);
-    el("text", {x: mx + 4, y: T + 12, "text-anchor": "start"}, svg, opts.markierung.text);
+    if (opts.schlicht && mx > 90 && mx < W - 90) el("text", {x: mx, y: H - 8, "text-anchor": "middle", class: "stark"}, svg, opts.markierung.text);
+    else if (mx > W - 90) el("text", {x: mx - 4, y: T + 12, "text-anchor": "end"}, svg, opts.markierung.text);
+    else el("text", {x: mx + 4, y: T + 12, "text-anchor": "start"}, svg, opts.markierung.text);
   }
   const kurz = t1 - t0 < 864e5 * 62, sprache = document.documentElement.lang === "de" ? "de-DE" : "en-GB";
   const achse = tt => new Date(tt).toLocaleDateString(sprache, kurz ? {day: "numeric", month: "short"} : {month: "short", year: "numeric"});
-  const ticks = W > 520 && t1 - t0 > 864e5 * 3 ? [0, 0.5, 1] : [0, 1];
+  const ticks = !opts.schlicht && W > 520 && t1 - t0 > 864e5 * 3 ? [0, 0.5, 1] : [0, 1];
   ticks.forEach(f => el("text", {x: L + f * (W - L - Rr), y: H - 8, "text-anchor": f === 0 ? "start" : f === 1 ? "end" : "middle"}, svg,
     achse(t0 + f * (t1 - t0))));
   serien.forEach(s => {
@@ -218,7 +226,7 @@ function linienZeichnen(host, serien, hoehe, opts = {}) {
   });
   hit.addEventListener("mouseleave", () => { linie.setAttribute("opacity", 0); marker.forEach(m => m.setAttribute("opacity", 0)); tipHide(); });
   host.appendChild(svg);
-  legende(host, serien.map(s => [s.farbe, s.name]));
+  if (!opts.schlicht) legende(host, serien.map(s => [s.farbe, s.name]));
 }
 
 // --- Verlauf mit Zeitraum-Umschalter (1T / 1W / 1M / 1J / Gesamt) ------------------------------
@@ -257,7 +265,7 @@ function zeitraumChart(host, serien, opts = {}) {
     knoepfe.forEach(a => a.classList.toggle("on", a.dataset.z === z));
     if (merken && key) try { localStorage.setItem(key, z); } catch (e) { /* egal */ }
     if (!f) { linien(host, serien, opts.hoehe || 260); return; }
-    linien(host, f.serien, opts.hoehe || 260, {ohneNull: z !== "gesamt"});
+    linien(host, f.serien, opts.hoehe || 260, {ohneNull: z !== "gesamt", schlicht: opts.schlicht});
     if (opts.delta) {
       const p = f.serien[0].punkte;
       if (p.length < 2) { opts.delta.innerHTML = ""; return; }

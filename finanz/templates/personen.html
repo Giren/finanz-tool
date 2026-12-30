@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% block kopf %}
+{% if start %}<h1>{{ _("Ersteinrichtung: erste Person") }}</h1>{% else %}<h1>{{ _("Personen") }}</h1>{% endif %}
+{% endblock %}
 {% block content %}
 {% if start %}
-<h1>{{ _("Ersteinrichtung: erste Person") }}</h1>
 <div class="card" style="max-width:520px">
   <p style="margin-top:0">{{ _("Lege jetzt die erste Person an. Sie wird <b>Administrator</b>, bekommt alle bisherigen Konten und Buchungen zugeordnet und ist sofort angemeldet. Danach braucht jeder einen eigenen Login.") }}</p>
   <form method="post" class="pform">
@@ -13,11 +15,10 @@
   </form>
 </div>
 {% else %}
-<h1>{{ _("Personen") }}</h1>
 <div class="card" style="margin-bottom:16px">
   <h2>{{ _("Personen verwalten") }}</h2>
   <table class="pverw">
-    <tr class="kopf"><th>{{ _("Name") }}</th><th>{{ _("Neues Passwort") }}</th><th>{{ _("Admin") }}</th><th></th></tr>
+    <tr class="kopfz"><th>{{ _("Name") }}</th><th>{{ _("Neues Passwort") }}</th><th>{{ _("Admin") }}</th><th></th></tr>
     {% for p in rows %}<tr>
       <form method="post" id="pf{{ p.id }}"><input type="hidden" name="id" value="{{ p.id }}"></form>
       <td><input form="pf{{ p.id }}" name="name" value="{{ p.name }}" required style="width:100%"></td>

@@ -5,14 +5,16 @@
       <td>{{ r.gegenpartei }}<br><span class="muted" style="font-size:13px">{{ r.zweck }}</span>{{ caller() if caller }}</td>
       <td class="r" style="white-space:nowrap">{{ betrag|eur }}</td>
 {% endmacro %}
-{% block content %}
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-  <h1 style="margin:0">{{ _("Steuer-Check") }} <span class="muted" style="font-weight:400">{{ jahr }}</span></h1>
+{% block kopf %}
+<div class="kopf-titel">
+  <h1>{{ _("Steuer-Check") }} <span class="muted" style="font-weight:400">{{ jahr }}</span></h1>
   <form method="get" style="display:flex;gap:8px;align-items:center">
     <select name="jahr" onchange="this.form.submit()">{% for j in jahre %}<option {{ 'selected' if j==jahr }}>{{ j }}</option>{% endfor %}</select>
     {% if anzahl %}<a class="btn" href="{{ url_for('steuer_csv', jahr=jahr) }}">{{ _("Als CSV") }}</a>{% endif %}
   </form>
 </div>
+{% endblock %}
+{% block content %}
 
 <div class="card" style="margin-bottom:16px">
   <p style="margin:0">{{ _("Das Tool sucht anhand typischer Stichworte nach Buchungen, die für die Steuererklärung relevant sein können. Prüfe die Vorschläge und übernimm oder verwirf sie. Deine Entscheidung gilt künftig auch für dieselbe Gegenpartei.") }}</p>

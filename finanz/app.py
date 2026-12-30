@@ -1540,11 +1540,46 @@ def sankey_daten(einnahmen, gehalt, kat, sparen, je_topf, rest, von, bis, umb=0.
 
 @app.route("/")
 def dashboard():
+    """Startseite: Kontostand mit Vorschau, Summen der Periode und die letzten Buchungen. Alles Weitere steht in der Auswertung."""
     rows = giro_buchungen()
     wunsch = request.args.get("modus", "gehalt")
     modus, pers = perioden(wunsch, rows)
     if not pers:
         return render_template("dashboard.html", leer=True, aktiv="dash")
+    stats = perioden_stats(rows, pers)
+    cur = next((p for p in pers if p["start"] == request.args.get("periode")), pers[-1])
+    d = stats[cur["start"]]
+    unkat = db().execute("""SELECT COUNT(*) c FROM buchungen b JOIN konten k ON k.id=b.konto_id
+        WHERE k.typ='giro' AND b.kategorie='Unkategorisiert' AND """ + kein()).fetchone()["c"]
+    letzte = db().execute("SELECT b.datum, b.gegenpartei, b.zweck, b.kategorie, b.betrag FROM buchungen b JOIN konten k ON k.id=b.konto_id WHERE "
+                          + kin() + " AND k.haus=0 AND k.typ!='darlehen' ORDER BY b.datum DESC, b.id DESC LIMIT 5").fetchall()
+    vorschau = prognose()
+    daten = {}
+    if vorschau:
+        daten["vorschau"] = {"ist": vorschau["ist"], "seit": vorschau["seit_import"], "punkte": vorschau["punkte"], "heute": vorschau["heute"]}
+    return render_template("dashboard.html", leer=False, aktiv="dash", modus=modus, ausgleich_hinweis=ausgleich_hinweis(), lang_datum=lang_datum,
+                           stand=giro_stand(cur["start"], cur["end"]), vorschau=vorschau, auffaellig=auffaelligkeiten(),
+                           hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
+                           pers=pers[::-1], cur=cur, d=d, daten=daten, unkat=unkat, letzte=letzte,
+                           rest=d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"])
+
+
+@app.route("/analyse")
+def analyse():
+    """Eine Seite für Monat, Jahr und Gesamtzeitraum: ohne Parameter der aktuelle Monat, mit z=JJJJ/gesamt der Zeitraum,
+    mit ansicht=periode eine einzelne Gehaltsperiode."""
+    if request.args.get("ansicht") == "periode":
+        return analyse_periode()
+    return analyse_zeitraum() if request.args.get("z") else analyse_monat()
+
+
+def analyse_periode():
+    """Auswertung einer einzelnen Periode (Gehalt zu Gehalt oder Kalendermonat), Standard: die laufende."""
+    rows = giro_buchungen()
+    wunsch = request.args.get("modus", "gehalt")
+    modus, pers = perioden(wunsch, rows)
+    if not pers:
+        return render_template("periode.html", leer=True, aktiv="analyse", zw=zeit_links("periode"))
     stats = perioden_stats(rows, pers)
     cur = next((p for p in pers if p["start"] == request.args.get("periode")), pers[-1])
     d = stats[cur["start"]]
@@ -1565,8 +1600,6 @@ def dashboard():
                       for k in set(d["kat"]) | set(ytd) if k not in FOKUS and (d["kat"].get(k, 0.0) > 0 or ytd[k] > 0)],
                      key=lambda x: (-x["monat"], -x["jahr"]))
     donut = sorted([(k, v) for k, v in d["kat"].items() if v > 0], key=lambda x: -x[1])
-    unkat = db().execute("""SELECT COUNT(*) c FROM buchungen b JOIN konten k ON k.id=b.konto_id
-        WHERE k.typ='giro' AND b.kategorie='Unkategorisiert' AND """ + kein()).fetchone()["c"]
     sparquote = (d["sparen"] / d["einnahmen"] * 100) if d["einnahmen"] > 0 else 0
     daten = {
         "donut": [{"label": tr(k), "wert": round(v, 2), "farbe": kat_farbe(k),
@@ -1584,21 +1617,12 @@ def dashboard():
     rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
     sp = sparen_detail(cur["start"], cur["end"])
     daten["sankey"] = sankey_daten(d["einnahmen"], d["gehalt"], d["kat"], d["sparen"], sp["je_topf"], rest, cur["start"], cur["end"], d["umb"])
-    vorschau = prognose()
-    hinweise = auffaelligkeiten()
-    if vorschau:
-        daten["vorschau"] = {"ist": vorschau["ist"], "seit": vorschau["seit_import"], "punkte": vorschau["punkte"], "heute": vorschau["heute"]}
-    return render_template("dashboard.html", leer=False, aktiv="dash", modus=modus, ausgleich_hinweis=ausgleich_hinweis(), sp=sp, lang_datum=lang_datum,
-                           von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]), vorschau=vorschau, auffaellig=hinweise,
+    return render_template("periode.html", leer=False, aktiv="analyse", modus=modus, sp=sp, lang_datum=lang_datum,
+                           zw=zeit_links("periode", modus, sorted({p["start"][:4] for p in pers}, reverse=True)),
+                           von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]),
                            hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
-                           pers=pers[::-1], cur=cur, d=d, fokus=fokus, weitere=weitere, daten=daten, unkat=unkat,
+                           pers=pers[::-1], cur=cur, d=d, fokus=fokus, weitere=weitere, daten=daten,
                            sparquote=sparquote, rest=rest, jahr=jahr)
-
-
-@app.route("/analyse")
-def analyse():
-    """Eine Seite für Monat, Jahr und Gesamtzeitraum: ohne Parameter der aktuelle Monat, mit z=JJJJ/gesamt der Zeitraum."""
-    return analyse_zeitraum() if request.args.get("z") else analyse_monat()
 
 
 def analyse_zeitraum():
@@ -1694,11 +1718,11 @@ def konten_tabelle(von, bis):
 
 
 def zeit_links(aktiv, modus="gehalt", jahre=None):
-    """Umschalter Monat | Jahr | Gesamt der Auswertung."""
+    """Umschalter Periode | Monat | Jahr | Gesamt der Auswertung."""
     j = jahre[0] if jahre else str(date.today().year)
     if jahre and str(date.today().year) in jahre:
         j = str(date.today().year)
-    return {"aktiv": aktiv, "monat": url_for("analyse"), "jahr": url_for("analyse", z=j, modus=modus),
+    return {"aktiv": aktiv, "periode": url_for("analyse", ansicht="periode"), "monat": url_for("analyse"), "jahr": url_for("analyse", z=j, modus=modus),
             "gesamt": url_for("analyse", z="gesamt", modus=modus)}
 
 
@@ -1812,6 +1836,7 @@ def buchungen():
     return render_template("buchungen.html", rows=rows, aktiv="buch", kategorien=ALLE_KATEGORIEN,
                            monate=alle_monate, monat=monat, kat=kat, q=q, monat_label=monat_label,
                            konten=konten, konto=konto, typ=typ, topf=topf, toepfe=[], zeige_haus=zeige_haus,
+                           heute=date.today().isoformat(), gestern=(date.today() - timedelta(days=1)).isoformat(),
                            von=von, bis=bis, lang_datum=lang_datum)
 
 
