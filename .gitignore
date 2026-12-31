@@ -3,6 +3,13 @@ daten/
 *.db
 *.sqlite
 *.sqlite3
+# Begleitdateien und Kopien von Datenbanken
+*.db-*
+*.db.*
+*.sqlite-*
+*.sqlite3-*
+*.sql
+*.dump
 secret.key
 backup/
 *.csv
@@ -16,13 +23,23 @@ backup/
 *.sta
 *.mt940
 *.camt
+*.xml
+*.numbers
 # Sicherungen, Pakete und Protokolle
 *.bak
 *.zip
+*.tar
+*.tar.*
+*.tgz
+*.gz
+*.7z
+*.rar
 *.log
 # Zugangsdaten
 *.key
 *.pem
+*.p12
+*.pfx
 .env
 .env.*
 options.json
