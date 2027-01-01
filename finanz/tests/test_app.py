@@ -140,6 +140,55 @@ class KachelVeraenderung(Basis):
         self.assertIn("Change in checking account +600,00 €", t)
         self.assertIn("Transactions add up to +950,00 €, -350,00 € missing", t)
 
+    def bestaetigen(self, **extra):
+        with A.app.test_request_context("/"):
+            key = A.luecken()[0]["key"] if not extra else A.db().execute("SELECT schluessel FROM luecken_ok").fetchone()[0]
+        self.client.post("/luecken/bestaetigen", data={"key": key, **extra})
+
+    def test_bestaetigte_luecke_verschwindet_ueberall(self):
+        self.oktober()
+        self.saldo("2026-09-25", 1000.0)
+        self.saldo("2026-10-20", 1600.0)
+        seiten = ("/", "/?modus=monat", "/analyse?ansicht=periode&modus=monat", "/analyse?z=2026")
+        for url in seiten:
+            self.assertIn("-350,00 € fehlen", self.text(url), url)
+        self.bestaetigen()
+        for url in seiten:
+            self.assertNotIn("€ fehlen", self.text(url), url)
+        self.assertIn("Kontostand 1.000,00 € → 1.600,00 €", self.text(seiten[2]))
+        self.bestaetigen(wieder="1")
+        for url in seiten:
+            self.assertIn("-350,00 € fehlen", self.text(url), url)
+
+    def test_nur_offene_luecke_wird_angezeigt(self):
+        self.oktober()
+        self.saldo("2026-09-25", 1000.0)
+        self.saldo("2026-10-12", 2750.0)       # Buchungen: 2850 → -100
+        self.saldo("2026-10-20", 1800.0)       # Buchungen: 1850 → -50
+        self.assertIn("-150,00 € fehlen", self.text("/?modus=monat"))
+        self.bestaetigen()                     # neueste zuerst: -50
+        self.assertIn("-100,00 € fehlen", self.text("/?modus=monat"))
+
+    def test_neue_abweichung_nach_bestaetigung_erscheint_wieder(self):
+        self.oktober()
+        self.saldo("2026-09-25", 1000.0)
+        self.saldo("2026-10-20", 1600.0)
+        self.bestaetigen()
+        self.buchung("2026-10-12", -20.0, "Lebensmittel")
+        self.assertIn("-330,00 € fehlen", self.text("/?modus=monat"))
+
+    def test_bestaetigung_aus_anderem_zeitraum_zaehlt_nicht(self):
+        self.oktober()
+        self.buchung("2026-08-10", -10.0, "Lebensmittel")
+        self.saldo("2026-08-01", 500.0)
+        self.saldo("2026-08-31", 1000.0)       # August: +510
+        self.saldo("2026-09-30", 1000.0)
+        self.saldo("2026-10-31", 1600.0)       # Oktober: -350
+        with A.app.test_request_context("/"):
+            key = next(h["key"] for h in A.luecken() if h["art"] == "saldo" and h["bis"] == "2026-08-31")
+        self.client.post("/luecken/bestaetigen", data={"key": key})
+        self.assertIn("-350,00 € fehlen", self.text("/?modus=monat"))
+
 
 class Vorschau(Basis):
     def haushalt(self, saldo_ende=2000.0, miete=1200.0):

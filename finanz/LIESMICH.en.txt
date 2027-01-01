@@ -395,3 +395,7 @@ NEW IN VERSION 1.15.0
 - Assets: click an account to open its history, portfolio positions and emergency fund. The outlook assumptions are behind
   "Change assumptions"; percentages in the account list replace the "Distribution" chart.
 - Fixed: quick search (Ctrl K / ⌘K) did not work on the tax page.
+
+NEW IN VERSION 1.15.1
+- Fixed: a notice confirmed in the gap check still appeared on the overview and in the analysis. It now disappears there
+  too; differences that are still open continue to be shown.

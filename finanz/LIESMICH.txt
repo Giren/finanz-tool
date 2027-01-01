@@ -390,3 +390,7 @@ NEU IN VERSION 1.15.0
 - Vermögen: Klick auf ein Konto öffnet Verlauf, Depot-Positionen und Notgroschen. Die Annahmen für den Ausblick liegen
   hinter "Annahmen ändern"; das Diagramm "Verteilung" ist durch Prozentwerte in der Kontenliste ersetzt.
 - Behoben: Die Schnellsuche (Strg K / ⌘K) funktionierte auf der Steuer-Seite nicht.
+
+NEU IN VERSION 1.15.1
+- Behoben: Ein in der Lücken-Prüfung bestätigter Hinweis ("Ist so - bestätigen") stand weiter in der Übersicht und in der
+  Auswertung. Er verschwindet jetzt auch dort; noch offene Abweichungen werden weiter angezeigt.
