@@ -1450,15 +1450,20 @@ def kat_farbe(k):
 app.jinja_env.globals["kat_farbe"] = kat_farbe
 
 
+def naechster_anker(konto_id, datum):
+    """Bekannter Kontostand, der `datum` am nächsten liegt (None: keiner bekannt)."""
+    anker = db().execute("SELECT datum, saldo FROM salden WHERE konto_id=? ORDER BY datum", (konto_id,)).fetchall()
+    return min(anker, key=lambda x: abs((date.fromisoformat(x["datum"]) - date.fromisoformat(datum)).days), default=None)
+
+
 def saldo_am(konto_id, datum):
     """Kontostand am Ende des Tages `datum`: vom nächstliegenden bekannten Kontostand aus mit den Buchungen zurück-/vorgerechnet."""
     k = db().execute("SELECT typ FROM konten WHERE id=?", (konto_id,)).fetchone()
     if k and k["typ"] == "bargeld":   # Bargeld: reine Summe der Buchungen
         return db().execute("SELECT COALESCE(SUM(betrag),0) FROM buchungen WHERE konto_id=? AND datum<=?", (konto_id, datum)).fetchone()[0]
-    anker = db().execute("SELECT datum, saldo FROM salden WHERE konto_id=?", (konto_id,)).fetchall()
-    if not anker:
+    a = naechster_anker(konto_id, datum)
+    if a is None:
         return None
-    a = min(anker, key=lambda x: abs((date.fromisoformat(x["datum"]) - date.fromisoformat(datum)).days))
     if a["datum"] >= datum:
         s = db().execute("SELECT COALESCE(SUM(betrag),0) FROM buchungen WHERE konto_id=? AND datum>? AND datum<=?",
                          (konto_id, datum, a["datum"])).fetchone()[0]
@@ -1482,6 +1487,38 @@ def giro_stand(von, bis):
         anfang += s0
         ende += s1
     return anfang, ende
+
+
+def saldo_abweichungen(konto_id):
+    """Stellen, an denen zwei aufeinanderfolgende Kontostände nicht zu den Buchungen dazwischen passen."""
+    anker = db().execute("SELECT datum, saldo FROM salden WHERE konto_id=? ORDER BY datum", (konto_id,)).fetchall()
+    out = []
+    for a1, a2 in zip(anker, anker[1:]):
+        s_ = db().execute("SELECT COALESCE(SUM(betrag),0) FROM buchungen WHERE konto_id=? AND datum>? AND datum<=?",
+                          (konto_id, a1["datum"], a2["datum"])).fetchone()[0]
+        diff = round((a2["saldo"] - a1["saldo"]) - s_, 2)
+        if abs(diff) > 0.01:
+            out.append({"von": a1["datum"], "bis": a2["datum"], "diff": diff, "key": f"{konto_id}|saldo|{a1['datum']}|{a2['datum']}|{diff}"})
+    return out
+
+
+def luecken_bestaetigt():
+    return {r["schluessel"] for r in db().execute("SELECT schluessel FROM luecken_ok")}
+
+
+def giro_abweichung(stand, rest, von, bis):
+    """Betrag, der laut Kontoständen im Zeitraum fehlt (0 = alles passt). In der Lücken-Prüfung bestätigte Abweichungen zählen nicht mit."""
+    if not stand:
+        return 0.0
+    ok = luecken_bestaetigt()
+    vortag = (date.fromisoformat(von) - date.resolution).isoformat()
+    bestaetigt = 0.0
+    for k in db().execute(f"SELECT id FROM konten k WHERE typ='giro' AND {kein()}").fetchall():
+        # giro_stand rechnet von diesen beiden Kontoständen aus: genau die Abweichungen dazwischen stecken im Ergebnis
+        a0, a1 = naechster_anker(k["id"], vortag), naechster_anker(k["id"], bis)
+        bestaetigt += sum(x["diff"] for x in saldo_abweichungen(k["id"])
+                          if x["key"] in ok and x["von"] >= a0["datum"] and x["bis"] <= a1["datum"])
+    return round(stand[1] - stand[0] - rest - bestaetigt, 2)
 
 
 def sparen_detail(von, bis):
@@ -1553,15 +1590,17 @@ def dashboard():
         WHERE k.typ='giro' AND b.kategorie='Unkategorisiert' AND """ + kein()).fetchone()["c"]
     letzte = db().execute("SELECT b.datum, b.gegenpartei, b.zweck, b.kategorie, b.betrag FROM buchungen b JOIN konten k ON k.id=b.konto_id WHERE "
                           + kin() + " AND k.haus=0 AND k.typ!='darlehen' ORDER BY b.datum DESC, b.id DESC LIMIT 5").fetchall()
+    rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
+    stand = giro_stand(cur["start"], cur["end"])
     vorschau = prognose()
     daten = {}
     if vorschau:
         daten["vorschau"] = {"ist": vorschau["ist"], "seit": vorschau["seit_import"], "punkte": vorschau["punkte"], "heute": vorschau["heute"]}
     return render_template("dashboard.html", leer=False, aktiv="dash", modus=modus, ausgleich_hinweis=ausgleich_hinweis(), lang_datum=lang_datum,
-                           stand=giro_stand(cur["start"], cur["end"]), vorschau=vorschau, auffaellig=auffaelligkeiten(),
+                           abweichung=giro_abweichung(stand, rest, cur["start"], cur["end"]), vorschau=vorschau, auffaellig=auffaelligkeiten(),
                            hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
                            pers=pers[::-1], cur=cur, d=d, daten=daten, unkat=unkat, letzte=letzte,
-                           rest=d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"])
+                           rest=rest)
 
 
 @app.route("/analyse")
@@ -1615,11 +1654,12 @@ def analyse_periode():
                   "serien": [{"name": tr(f["name"]), "farbe": kat_farbe(f["name"]), "werte": [round(w, 2) for w in f["werte"]]} for f in fokus]},
     }
     rest = d["einnahmen"] - d["ausgaben"] - d["sparen"] - d["umb"]
+    stand = giro_stand(cur["start"], cur["end"])
     sp = sparen_detail(cur["start"], cur["end"])
     daten["sankey"] = sankey_daten(d["einnahmen"], d["gehalt"], d["kat"], d["sparen"], sp["je_topf"], rest, cur["start"], cur["end"], d["umb"])
     return render_template("periode.html", leer=False, aktiv="analyse", modus=modus, sp=sp, lang_datum=lang_datum,
                            zw=zeit_links("periode", modus, sorted({p["start"][:4] for p in pers}, reverse=True)),
-                           von=cur["start"], bis=cur["end"], stand=giro_stand(cur["start"], cur["end"]),
+                           von=cur["start"], bis=cur["end"], stand=stand, abweichung=giro_abweichung(stand, rest, cur["start"], cur["end"]),
                            hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
                            pers=pers[::-1], cur=cur, d=d, fokus=fokus, weitere=weitere, daten=daten,
                            sparquote=sparquote, rest=rest, jahr=jahr)
@@ -1679,8 +1719,9 @@ def analyse_zeitraum():
     sp = sparen_detail(von, bis)
     daten["sankey"] = sankey_daten(summe["einnahmen"], summe["gehalt"], kat, summe["sparen"], sp["je_topf"], rest, von, bis, summe["umb"])
     ktz, kges, kvor, kbis = konten_tabelle(von, bis)
+    stand = giro_stand(von, bis)
     return render_template("analyse.html", leer=False, aktiv="analyse", modus=modus, zw=zeit_links("gesamt" if z == "gesamt" else "jahr", modus, jahre),
-                           zeilen_k=ktz, gesamt=kges, vortag=kvor, bis_eff=kbis, sp=sp, stand=giro_stand(von, bis), hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
+                           zeilen_k=ktz, gesamt=kges, vortag=kvor, bis_eff=kbis, sp=sp, stand=stand, abweichung=giro_abweichung(stand, rest, von, bis), hinweis_kein_gehalt=(wunsch == "gehalt" and modus != "gehalt"),
                            jahre=jahre, z=z, pers=pers, anzahl=len(pers), n=n, von=von, bis=bis, summe=summe, schnitt=schnitt,
                            zeilen=zeilen, weitere=weitere, gross=gross, daten=daten, lang_datum=lang_datum,
                            rest=rest,
@@ -4314,15 +4355,10 @@ def luecken(konto_ids=None):
     for k in db().execute(f"SELECT * FROM konten k WHERE typ IN ('giro','tagesgeld','darlehen') AND {kin()} ORDER BY id").fetchall():
         if konto_ids is not None and k["id"] not in konto_ids:
             continue
-        anker = db().execute("SELECT datum, saldo FROM salden WHERE konto_id=? ORDER BY datum", (k["id"],)).fetchall()
-        for a1, a2 in zip(anker, anker[1:]):
-            s_ = db().execute("SELECT COALESCE(SUM(betrag),0) FROM buchungen WHERE konto_id=? AND datum>? AND datum<=?",
-                              (k["id"], a1["datum"], a2["datum"])).fetchone()[0]
-            diff = round((a2["saldo"] - a1["saldo"]) - s_, 2)
-            if abs(diff) > 0.01:
-                out.append({"konto": k["name"], "art": "saldo", "bis": a2["datum"], "key": f"{k['id']}|saldo|{a1['datum']}|{a2['datum']}|{diff}",
-                            "text": tr("Zwischen den Kontoständen vom {a} und {b} fehlen Buchungen im Wert von {w} (oder es sind zu viele da). Importiere den Zeitraum erneut.",
-                                       a=lang_datum(a1["datum"]), b=lang_datum(a2["datum"]), w=eur(diff))})
+        for x in saldo_abweichungen(k["id"]):
+            out.append({"konto": k["name"], "art": "saldo", "bis": x["bis"], "key": x["key"],
+                        "text": tr("Zwischen den Kontoständen vom {a} und {b} fehlen Buchungen im Wert von {w} (oder es sind zu viele da). Importiere den Zeitraum erneut.",
+                                   a=lang_datum(x["von"]), b=lang_datum(x["bis"]), w=eur(x["diff"]))})
         if k["typ"] == "giro":
             tage = [r[0] for r in db().execute("SELECT DISTINCT datum FROM buchungen WHERE konto_id=? ORDER BY datum", (k["id"],))]
             for d1, d2 in zip(tage, tage[1:]):
@@ -4330,7 +4366,7 @@ def luecken(konto_ids=None):
                 if n > 10:
                     out.append({"konto": k["name"], "art": "zeit", "bis": d2, "key": f"{k['id']}|zeit|{d1}|{d2}",
                                 "text": tr("Keine Buchung zwischen {a} und {b} ({n} Tage) – fehlt ein Zeitraum im Export?", a=lang_datum(d1), b=lang_datum(d2), n=n)})
-    ok = {r["schluessel"] for r in db().execute("SELECT schluessel FROM luecken_ok")}
+    ok = luecken_bestaetigt()
     out = [h for h in out if h["key"] not in ok]
     out.sort(key=lambda x: x["bis"], reverse=True)
     return out[:12]

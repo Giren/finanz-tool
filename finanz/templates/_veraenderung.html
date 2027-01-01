@@ -1,5 +1,5 @@
 {# Kachel „Veränderung Girokonto“. Mit bekanntem Kontostand: Endstand − Anfangsstand (wie bei der Bank).
-   Weicht die Summe der Buchungen davon ab, fehlen Buchungen (oder sind doppelt) – das wird angezeigt. #}
+   Weicht die Summe der Buchungen davon ab, fehlen Buchungen (oder sind doppelt) – das wird angezeigt,
+   außer die Abweichung ist in der Lücken-Prüfung bestätigt (app.py: giro_abweichung). #}
 {% set veraenderung = (stand[1] - stand[0]) if stand else rest %}
-{% set abweichung = (veraenderung - rest) if stand else 0 %}
 <div class="card kpi" title="{{ _("Um so viel ist der Kontostand in diesem Zeitraum gestiegen (+) oder gesunken (−). Das ist nicht der Kontostand selbst.") }}"><div class="l">{{ _("Veränderung Girokonto") }}</div><div class="v {{ 'pos' if veraenderung>=0 else 'neg' }}">{{ ('+' if veraenderung > 0.005 else '') ~ (veraenderung|eur) }}</div>{% if stand %}<div class="muted" style="font-size:13px">{{ _("Kontostand") }} {{ stand[0]|eur }} → {{ stand[1]|eur }}</div>{% if abweichung|abs > 0.01 %}<div class="neg" style="font-size:13px;margin-top:3px" title="{{ _("Die Buchungen im Zeitraum ergeben einen anderen Betrag als die Kontostände der Bank. Meist fehlt ein Zeitraum im Import oder eine Buchung ist doppelt.") }}">⚠ {{ _("Buchungen ergeben {b}, {a} fehlen", b=('+' if rest > 0.005 else '') ~ (rest|eur), a=abweichung|eur) }} · <a href="{{ url_for('import_seite') }}">{{ _("Lücken-Prüfung") }}</a></div>{% endif %}{% else %}<div class="muted" style="font-size:13px">{{ _("Einnahmen − Ausgaben − Gespart") }}</div>{% endif %}</div>

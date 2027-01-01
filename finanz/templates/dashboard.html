@@ -22,10 +22,9 @@
   <p>{{ _('Noch keine Buchungen. Lade unter <a href="{url}">Import</a> deinen ersten DKB-Export (CSV) hoch.', url=url_for('import_seite')) }}</p>
 {% else %}
 {# Hinweise: je eine Zeile, nur wenn etwas ansteht #}
-{% set veraenderung = (stand[1] - stand[0]) if stand else rest %}
 <div class="hinweise">
 {% if vorschau and vorschau.minus_ab %}<div class="hinweis ernst"><span>{{ _("Achtung: Ab {d} geht das Girokonto voraussichtlich ins Minus (tiefster Stand {b} am {t}).", d=lang_datum(vorschau.minus_ab), b=vorschau.tiefst[0]|eur, t=lang_datum(vorschau.tiefst[1])) }}</span></div>{% endif %}
-{% if stand and (veraenderung - rest)|abs > 0.01 %}<a class="hinweis" href="{{ url_for('import_seite') }}"><span>{{ _("Buchungen ergeben {b}, {a} fehlen", b=('+' if rest > 0.005 else '') ~ (rest|eur), a=(veraenderung - rest)|eur) }}</span><b>{{ _("Lücken-Prüfung") }}</b></a>{% endif %}
+{% if abweichung|abs > 0.01 %}<a class="hinweis" href="{{ url_for('import_seite') }}"><span>{{ _("Buchungen ergeben {b}, {a} fehlen", b=('+' if rest > 0.005 else '') ~ (rest|eur), a=abweichung|eur) }}</span><b>{{ _("Lücken-Prüfung") }}</b></a>{% endif %}
 {% if ausgleich_hinweis %}<a class="hinweis" href="{{ url_for('ausgleich', m=ausgleich_hinweis.monat) }}"><span>{{ _('Ausgleich {label}:', label=ausgleich_hinweis.label) }}
   {% if ausgleich_hinweis.ich_zahle %}{{ _('Du überweist {n} <b>{b}</b>', n=ausgleich_hinweis.andere, b=ausgleich_hinweis.betrag|eur) }}{% else %}{{ _('{n} überweist dir <b>{b}</b>', n=ausgleich_hinweis.andere, b=ausgleich_hinweis.betrag|eur) }}{% endif %}</span><b>{{ _("Ansehen") }}</b></a>{% endif %}
 {% if hinweis_kein_gehalt %}<div class="hinweis"><span>{{ _('Es gibt noch keine Buchung mit der Kategorie „Gehalt“, deshalb zeige ich Kalendermonate. Ordne deinen Gehaltseingang unter <a href="{url}">Buchungen</a> der Kategorie „Gehalt“ zu und leg dafür eine Regel an.', url=url_for('buchungen')) }}</span></div>{% endif %}
